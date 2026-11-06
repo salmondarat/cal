@@ -158,6 +158,7 @@ Express. See [01-architecture.md](./01-architecture.md).
 | `public/tiktok*.txt` | TikTok developer URL-verification files (must stay public) |
 | `public/terms-of-service.html`, `public/privacy-policy.html` | Legal pages linked in the TikTok app listing |
 | `public/assets/aistudio/…md` | AI Studio design-system seed (colors/typography/card spec) |
+| `docs/ui-ref/` | PowerCal `.figcraft` UI reference (brand, foundations, components, desktop, mobile, flow) — read `docs/ui-ref/README.md` before using it |
 | `video/capture/capture-demo.ts` | Puppeteer capture of the real UI for the TikTok audit demo |
 | `video/src/` | Remotion v4 composition (`TikTokDemo`, 1920×1080 @ 30 fps) |
 | `.env.example` | Documented environment variables |
