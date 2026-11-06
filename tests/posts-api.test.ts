@@ -110,12 +110,12 @@ test('unknown inline media type is refused', async () => {
 
 test('publish:true on an all-unsupported post is refused with 400 and stores nothing', async () => {
   const created = await call('POST', '/api/posts', postBody('post-api-test-5', {
-    platforms: ['tiktok'],
+    platforms: ['youtube'],
     media: [{ name: 'agent-shot-2.png', data: `data:image/png;base64,${PNG_B64}` }],
     publish: true,
   }));
   assert.equal(created.status, 400);
-  assert.match(created.body.error, /cannot publish to TikTok/i);
+  assert.match(created.body.error, /cannot publish to YouTube/i);
   const date = new Date().toISOString().slice(0, 10);
   assert.ok(!fs.existsSync(path.join(TMP, 'data', 'media', date, 'agent-shot-2.png')), 'no orphaned media');
   const gone = await call('GET', '/api/posts/post-api-test-5');
@@ -123,21 +123,29 @@ test('publish:true on an all-unsupported post is refused with 400 and stores not
 });
 
 test('scheduling an unsupported platform without publish:true still works', async () => {
-  const created = await call('POST', '/api/posts', postBody('post-api-test-5b', { platforms: ['tiktok'] }));
+  const created = await call('POST', '/api/posts', postBody('post-api-test-5b', { platforms: ['youtube'] }));
   assert.equal(created.status, 201);
   assert.ok(created.body.post.warnings.some((w: string) => /not sent by this build/i.test(w)));
 });
 
+test('tiktok is sent by this build, so scheduling it raises no not-sent warning', async () => {
+  const created = await call('POST', '/api/posts', postBody('post-api-test-5c', { platforms: ['tiktok'] }));
+  assert.equal(created.status, 201);
+  assert.ok(!created.body.post.warnings.some((w: string) => /not sent by this build/i.test(w)));
+  const list = await call('GET', '/api/posts');
+  assert.deepEqual(list.body.scheduler.supported, ['instagram', 'threads', 'tiktok']);
+});
+
 test('manual publish of an all-unsupported post is refused with 400', async () => {
-  await call('POST', '/api/posts', postBody('post-api-test-7', { platforms: ['tiktok'] }));
+  await call('POST', '/api/posts', postBody('post-api-test-7', { platforms: ['youtube'] }));
   const attempt = await call('POST', '/api/posts/post-api-test-7/publish');
   assert.equal(attempt.status, 400);
-  assert.match(attempt.body.error, /cannot publish to TikTok/i);
+  assert.match(attempt.body.error, /cannot publish to YouTube/i);
 });
 
 test('manual publish of an unsupported subset of a mixed post is refused', async () => {
-  await call('POST', '/api/posts', postBody('post-api-test-8', { platforms: ['instagram', 'tiktok'] }));
-  const attempt = await call('POST', '/api/posts/post-api-test-8/publish', { platforms: ['tiktok'] });
+  await call('POST', '/api/posts', postBody('post-api-test-8', { platforms: ['instagram', 'youtube'] }));
+  const attempt = await call('POST', '/api/posts/post-api-test-8/publish', { platforms: ['youtube'] });
   assert.equal(attempt.status, 400);
   const post = await call('GET', '/api/posts/post-api-test-8');
   assert.notEqual(post.body.status, 'publishing');

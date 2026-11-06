@@ -70,6 +70,83 @@ function maskToken(token) {
 var app = express();
 app.use(express.json({ limit: "4mb" }));
 app.use(express.urlencoded({ extended: false }));
+var SESSION_KEY_FILE = path.join(STORE_DIR, "session.key");
+var SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1e3;
+var sessionKey = null;
+function getSessionKey() {
+  if (sessionKey) return sessionKey;
+  try {
+    const existing = Buffer.from(fs.readFileSync(SESSION_KEY_FILE, "utf8").trim(), "hex");
+    if (existing.length === 32) {
+      sessionKey = existing;
+      return sessionKey;
+    }
+  } catch {
+  }
+  sessionKey = crypto.randomBytes(32);
+  fs.mkdirSync(STORE_DIR, { recursive: true });
+  fs.writeFileSync(SESSION_KEY_FILE, sessionKey.toString("hex"), { mode: 384 });
+  return sessionKey;
+}
+function gateEnabled() {
+  return Boolean(String(process.env.APP_PASSWORD || "").trim());
+}
+function expectedSessionToken() {
+  const digest = crypto.createHash("sha256").update(String(process.env.APP_PASSWORD || "")).digest("hex");
+  return crypto.createHmac("sha256", getSessionKey()).update(`relate-session:${digest}`).digest("base64url");
+}
+function hasValidSession(req) {
+  let got = "";
+  for (const part of String(req.headers.cookie || "").split(";")) {
+    const [name, ...rest] = part.trim().split("=");
+    if (name === "relate_session") got = decodeURIComponent(rest.join("="));
+  }
+  const expected = expectedSessionToken();
+  const a = Buffer.from(got);
+  const b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+function gateLoginHtml(message) {
+  const safe = String(message || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return `<!doctype html><html><body style="font-family:sans-serif;max-width:340px;margin:60px auto;text-align:center">
+<h2>Relate Social</h2><p>This server is password protected.</p>
+${safe ? `<p style="color:#b00">${safe}</p>` : ""}
+<form id="f"><input id="p" type="password" placeholder="Password" autofocus style="padding:8px;width:70%">
+<button type="submit" style="padding:8px">Unlock</button></form>
+<script>
+document.getElementById('f').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const res = await fetch('/gate/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: document.getElementById('p').value }) });
+  if (res.ok) location.reload(); else location.href = '/gate/login?error=wrong';
+});
+</script></body></html>`;
+}
+function accessGate(req, res, next) {
+  if (!gateEnabled()) return next();
+  const p = req.path;
+  if (p === "/gate/login" || p.startsWith("/gate/") || p === "/api/gate/status" || p.startsWith("/api/public-media/")) return next();
+  if (hasValidSession(req)) return next();
+  if (req.method === "GET" && /text\/html/.test(String(req.headers.accept || ""))) {
+    return res.status(401).type("html").send(gateLoginHtml(req.query.error === "wrong" ? "That password is not correct." : void 0));
+  }
+  return res.status(401).json({ error: "This Relate Social server is password protected." });
+}
+app.use(accessGate);
+app.post("/gate/login", (req, res) => {
+  if (!gateEnabled()) return res.json({ ok: true });
+  const given = Buffer.from(String(req.body?.password ?? ""));
+  const expectedBuf = Buffer.from(String(process.env.APP_PASSWORD || ""));
+  const ok = given.length === expectedBuf.length && crypto.timingSafeEqual(given, expectedBuf);
+  if (!ok) return res.status(401).json({ error: "That password is not correct." });
+  res.setHeader("Set-Cookie", `relate_session=${expectedSessionToken()}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${Math.floor(SESSION_TTL_MS / 1e3)}`);
+  res.json({ ok: true });
+});
+app.get("/gate/login", (_req, res) => {
+  res.type("html").send(gateLoginHtml(_req.query.error === "wrong" ? "That password is not correct." : void 0));
+});
+app.get("/api/gate/status", (req, res) => {
+  res.json({ required: gateEnabled(), authenticated: !gateEnabled() || hasValidSession(req) });
+});
 function logDetail(scope, detail) {
   const text = detail instanceof Error ? detail.message : typeof detail === "string" ? detail : "unknown error";
   console.warn(`[relate-oauth] ${scope}: ${text}`);
@@ -557,7 +634,12 @@ app.get("/auth/instagram/callback", async (req, res) => {
     res.send(callbackHtml("Instagram", false, connectionFailure("Instagram")));
   }
 });
-var DATA_DIR = process.env.RELATE_DATA_DIR ? path.resolve(process.env.RELATE_DATA_DIR) : path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), "RelateSocial");
+function defaultDataDir() {
+  if (process.platform === "win32") return path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), "RelateSocial");
+  if (process.platform === "darwin") return path.join(os.homedir(), "Library", "Application Support", "RelateSocial");
+  return path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), ".local", "share"), "RelateSocial");
+}
+var DATA_DIR = process.env.RELATE_DATA_DIR ? path.resolve(process.env.RELATE_DATA_DIR) : defaultDataDir();
 var MEDIA_DIR = path.join(DATA_DIR, "media");
 var DATE_FOLDER_RE = /^\d{4}-\d{2}-\d{2}$/;
 var MAX_MEDIA_BYTES = 1024 * 1024 * 1024;
@@ -967,8 +1049,17 @@ function listDateFolders() {
   }
   return out.sort((a, b) => b.date.localeCompare(a.date));
 }
-app.get("/api/storage/info", (_req, res) => {
+app.get("/api/storage/info", async (_req, res) => {
   const dates = listDateFolders();
+  let diskFreeBytes = null;
+  let diskTotalBytes = null;
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const stats = await fs.promises.statfs(DATA_DIR);
+    diskTotalBytes = stats.blocks * stats.bsize;
+    diskFreeBytes = stats.bavail * stats.bsize;
+  } catch {
+  }
   res.json({
     dataDir: DATA_DIR,
     mediaDir: MEDIA_DIR,
@@ -976,7 +1067,9 @@ app.get("/api/storage/info", (_req, res) => {
     dateFolders: dates.length,
     totalFiles: dates.reduce((s, d) => s + d.files, 0),
     totalBytes: dates.reduce((s, d) => s + d.bytes, 0),
-    maxFileBytes: MAX_MEDIA_BYTES
+    maxFileBytes: MAX_MEDIA_BYTES,
+    diskFreeBytes,
+    diskTotalBytes
   });
 });
 app.get("/api/storage/media/dates", (_req, res) => {
@@ -1376,7 +1469,7 @@ function isLocalRequest(req) {
 function browseGuard(req) {
   if (!browseEnabled()) return "Folder browsing is turned off on this computer. Paste the folder path instead.";
   if (!browseRemoteAllowed() && !isLocalRequest(req)) {
-    return "Folder browsing from other devices is turned off. Set MEDIA_BROWSE_REMOTE=1 on the computer running the app to allow it.";
+    return "Folder browsing from other devices isn't turned on for this computer. Ask whoever runs Relate Social there to allow access from other devices, or paste the folder path instead.";
   }
   return null;
 }
@@ -1744,28 +1837,37 @@ function createPickerGate() {
   };
 }
 var pickerGate = createPickerGate();
-app.get("/api/library/roots", (req, res) => {
-  if (!isLocalRequest(req)) {
-    const blocked = browseGuard(req);
-    if (blocked) return res.status(403).json({ error: blocked });
+function isImportPath(candidate) {
+  let target;
+  let base;
+  try {
+    target = fs.realpathSync(candidate);
+    base = fs.realpathSync(IMPORTS_DIR);
+  } catch {
+    return false;
   }
-  res.json(
-    loadLibraryRoots().map((r) => ({ ...r, exists: fs.existsSync(r.path) }))
-  );
+  const norm = process.platform === "win32" ? (s) => s.toLowerCase() : (s) => s;
+  const a = norm(target);
+  const b = norm(base);
+  return a === b || a.startsWith(b + path.sep);
+}
+app.get("/api/library/roots", (req, res) => {
+  const roots = loadLibraryRoots().map((r) => ({ ...r, exists: fs.existsSync(r.path), imported: isImportPath(r.path) }));
+  if (isLocalRequest(req)) return res.json(roots);
+  res.json(roots.filter((r) => r.imported));
 });
 function libraryReadGuard(req, rootPath) {
   if (isLocalRequest(req)) return null;
-  return browseGuard(req) ?? (isInsideRoot(rootPath, browseRoots()) ? null : "That folder is outside the folders this app is allowed to browse.");
+  if (isImportPath(rootPath)) return null;
+  return "This folder lives on the computer running Relate Social and is only available there. Import a folder to share it across devices.";
 }
 app.post("/api/library/roots", (req, res) => {
   const raw = typeof req.body?.path === "string" ? req.body.path : "";
   if (!raw.trim()) return res.status(400).json({ error: "Enter a folder path first." });
   const abs = expandUserPath(raw);
   if (!isLocalRequest(req)) {
-    const blocked = browseGuard(req);
-    if (blocked) return res.status(403).json({ error: blocked });
-    if (!isPathInside(abs, browseRoots())) {
-      return res.status(403).json({ error: "That folder is outside the folders this app is allowed to browse." });
+    if (!isPathInside(abs, [{ name: "imports", path: IMPORTS_DIR, kind: "custom" }])) {
+      return res.status(403).json({ error: "Folders from other devices are added by importing them, not by path." });
     }
   }
   let st;
@@ -1775,8 +1877,8 @@ app.post("/api/library/roots", (req, res) => {
     return res.status(404).json({ error: "That folder could not be found. Check the path and try again." });
   }
   if (!st.isDirectory()) return res.status(400).json({ error: "That path points to a file, not a folder." });
-  if (!isLocalRequest(req) && !isInsideRoot(abs, browseRoots())) {
-    return res.status(403).json({ error: "That folder is outside the folders this app is allowed to browse." });
+  if (!isLocalRequest(req) && !isImportPath(abs)) {
+    return res.status(403).json({ error: "Folders from other devices are added by importing them, not by path." });
   }
   const roots = loadLibraryRoots();
   const norm = process.platform === "win32" ? (s) => s.toLowerCase() : (s) => s;
@@ -1794,15 +1896,160 @@ app.post("/api/library/roots", (req, res) => {
   res.status(201).json({ ...root, exists: true });
 });
 app.delete("/api/library/roots/:id", (req, res) => {
-  if (!isLocalRequest(req)) {
-    const blocked = browseGuard(req);
-    if (blocked) return res.status(403).json({ error: blocked });
-  }
   const roots = loadLibraryRoots();
+  const target = roots.find((r) => r.id === req.params.id);
+  if (target && !isLocalRequest(req) && !isImportPath(target.path)) {
+    return res.status(403).json({ error: "This folder lives on the computer running Relate Social and is only available there. Import a folder to share it across devices." });
+  }
   const next = roots.filter((r) => r.id !== req.params.id);
   if (next.length === roots.length) return res.status(404).json({ error: "That library folder is no longer available." });
   saveLibraryRoots(next);
   res.json({ removed: req.params.id });
+});
+var IMPORTS_DIR = path.join(DATA_DIR, "imports");
+function safeCollectionName(name) {
+  if (typeof name !== "string" || !name.trim()) return null;
+  const cleaned = safeFileName(name.trim().replace(/[/\\]/g, "_"));
+  return cleaned && !cleaned.startsWith(".") ? cleaned : null;
+}
+function resolveInImport(collection, rel) {
+  if (typeof rel !== "string" || rel.includes("\0")) return null;
+  const base = path.resolve(IMPORTS_DIR, collection);
+  const segments = rel.replace(/^[/\\]+/, "").split(/[\/\\]+/).filter((s) => s && s !== ".");
+  if (segments.some((s) => s === ".." || s.startsWith("."))) return null;
+  const abs = path.resolve(base, ...segments);
+  const norm = process.platform === "win32" ? (s) => s.toLowerCase() : (s) => s;
+  return norm(abs).startsWith(norm(base) + path.sep) ? abs : null;
+}
+function ensureImportRoot(collection) {
+  const importPath = path.join(IMPORTS_DIR, collection);
+  const roots = loadLibraryRoots();
+  const norm = process.platform === "win32" ? (s) => s.toLowerCase() : (s) => s;
+  const existing = roots.find((r) => norm(path.resolve(r.path)) === norm(importPath));
+  if (existing) return existing;
+  const id = crypto.createHash("sha1").update(`import:${norm(importPath)}`).digest("hex").slice(0, 10);
+  const root = { id, name: collection, path: importPath, addedAt: (/* @__PURE__ */ new Date()).toISOString() };
+  saveLibraryRoots([...roots, root]);
+  return root;
+}
+app.post(
+  "/api/imports",
+  express.raw({ type: () => true, limit: `${MAX_MEDIA_BYTES}b` }),
+  (req, res) => {
+    const collection = safeCollectionName(req.query.collection);
+    if (!collection) return res.status(400).json({ error: "That import folder name is not valid." });
+    const abs = resolveInImport(collection, req.query.path);
+    if (!abs) return res.status(400).json({ error: "That file path is not valid." });
+    const ext = path.extname(abs).toLowerCase();
+    if (!LIBRARY_MEDIA_EXT.has(ext)) return res.status(400).json({ error: "That file type is not supported. Choose an image or video." });
+    const buf = req.body;
+    if (!buf?.length) return res.status(400).json({ error: "No file was included in the upload." });
+    if (buf.length > MAX_MEDIA_BYTES) return res.status(413).json({ error: "That file is too large. Choose one under 1 GB." });
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    let finalAbs = abs;
+    for (let i = 1; fs.existsSync(finalAbs); i++) {
+      finalAbs = path.join(path.dirname(abs), `${path.parse(abs).name}-${i}${ext}`);
+    }
+    fs.writeFileSync(finalAbs, buf);
+    const root = ensureImportRoot(collection);
+    res.status(201).json({
+      collection,
+      root: root.id,
+      path: path.relative(path.resolve(IMPORTS_DIR, collection), finalAbs).split(path.sep).join("/"),
+      size: buf.length,
+      type: LIBRARY_MIME[ext] || "application/octet-stream"
+    });
+  }
+);
+app.get("/api/imports", (_req, res) => {
+  let names = [];
+  try {
+    names = fs.readdirSync(IMPORTS_DIR);
+  } catch {
+    return res.json([]);
+  }
+  const collections = names.filter((n) => !n.startsWith(".")).map((name) => {
+    const dir = path.join(IMPORTS_DIR, name);
+    let files = 0;
+    let bytes = 0;
+    const walk = (d) => {
+      for (const entry of fs.readdirSync(d, { withFileTypes: true })) {
+        const child = path.join(d, entry.name);
+        if (entry.isDirectory()) walk(child);
+        else if (entry.isFile() && LIBRARY_MEDIA_EXT.has(path.extname(child).toLowerCase())) {
+          files++;
+          bytes += fs.statSync(child).size;
+        }
+      }
+    };
+    try {
+      if (fs.statSync(dir).isDirectory()) walk(dir);
+    } catch {
+      return null;
+    }
+    return { name, files, bytes };
+  }).filter(Boolean);
+  res.json(collections);
+});
+app.get("/api/imports/files", (_req, res) => {
+  const out = [];
+  let names = [];
+  try {
+    names = fs.readdirSync(IMPORTS_DIR);
+  } catch {
+    return res.json(out);
+  }
+  for (const collection of names) {
+    if (collection.startsWith(".")) continue;
+    const root = ensureImportRoot(collection);
+    const base = path.join(IMPORTS_DIR, collection);
+    const walk = (dir) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (entry.name.startsWith(".")) continue;
+        const child = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          walk(child);
+          continue;
+        }
+        const ext = path.extname(child).toLowerCase();
+        if (!entry.isFile() || !LIBRARY_MEDIA_EXT.has(ext)) continue;
+        const st = fs.statSync(child);
+        const rel = path.relative(base, child).split(path.sep).join("/");
+        const encoded = encodeURIComponent(rel);
+        const fileUrl = `/api/library/file?root=${root.id}&path=${encoded}`;
+        const mime = LIBRARY_MIME[ext] || "application/octet-stream";
+        const version = Math.round(st.mtimeMs);
+        out.push({
+          collection,
+          path: rel,
+          name: entry.name,
+          size: st.size,
+          type: mime,
+          modifiedAt: st.mtime.toISOString(),
+          url: fileUrl,
+          playUrl: mime.startsWith("video/") ? `/api/library/stream?root=${root.id}&path=${encoded}` : void 0,
+          thumbUrl: mime.startsWith("video/") ? `/api/library/video-thumbnail?root=${root.id}&path=${encoded}&w=${THUMB_WIDTH}&v=${version}` : isThumbnailableImage(entry.name) ? `/api/library/thumbnail?root=${root.id}&path=${encoded}&w=${THUMB_WIDTH}&v=${version}` : void 0
+        });
+      }
+    };
+    try {
+      if (fs.statSync(base).isDirectory()) walk(base);
+    } catch {
+    }
+  }
+  res.json(out);
+});
+app.delete("/api/imports", (req, res) => {
+  const collection = safeCollectionName(req.query.collection);
+  if (!collection) return res.status(400).json({ error: "That import folder name is not valid." });
+  const abs = resolveInImport(collection, req.query.path);
+  if (!abs) return res.status(400).json({ error: "That file path is not valid." });
+  try {
+    fs.unlinkSync(abs);
+  } catch {
+    return res.status(404).json({ error: "That file could not be found." });
+  }
+  res.json({ deleted: `${collection}/${String(req.query.path)}` });
 });
 app.get("/api/library/list", (req, res) => {
   const root = rootById(req.query.root);
@@ -2179,7 +2426,7 @@ var PLATFORM_CHAR_LIMITS = {
   instagram: 2200,
   facebook: 63206,
   threads: 500,
-  tiktok: 4e3,
+  tiktok: 2200,
   youtube: 5e3
 };
 var POSTS_FILE = path.join(DATA_DIR, "posts.json");
@@ -2221,8 +2468,10 @@ function localZone() {
   }
 }
 function computePublishAt(date, time) {
-  const d = typeof date === "string" ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(date) : null;
-  const t = typeof time === "string" ? /^(\d{1,2}):(\d{2})$/.exec(time) : null;
+  const rawDate = typeof date === "string" ? date.trim().slice(0, 10) : "";
+  const rawTime = typeof time === "string" ? time.trim() : "";
+  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(rawDate);
+  const t = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(rawTime);
   if (!d || !t) return null;
   const dt = new Date(Number(d[1]), Number(d[2]) - 1, Number(d[3]), Number(t[1]), Number(t[2]), 0, 0);
   if (Number.isNaN(dt.getTime())) return null;
@@ -2580,7 +2829,11 @@ async function publishInstagram(post) {
   const format = override?.format || post.format;
   const caption = buildCaption(post, "instagram");
   const refs = postMediaRefs(post);
-  if (!refs.length) throw new Error("This post has no media attached, so there is nothing to publish to Instagram.");
+  if (!refs.length) {
+    throw new Error(
+      format === "text" ? "Instagram cannot publish a text-only post in this build \u2014 attach media or remove Instagram from the post." : "This post has no media attached, so there is nothing to publish to Instagram."
+    );
+  }
   const urls = await readyPublicUrls(refs);
   const media = async (params, timeoutMs) => {
     const created = await graphPostForm(`https://graph.instagram.com/${GRAPH_VERSION}/${target.igUserId}/media`, {
@@ -2706,7 +2959,10 @@ async function publishThreads(post) {
     return created.id;
   };
   let containerId;
-  if (format === "carousel") {
+  if (format === "text") {
+    if (!text.trim()) throw new Error("A Text Thread needs some text.");
+    containerId = await createContainer({ media_type: "TEXT", text }, "threads/create-text", 9e4);
+  } else if (format === "carousel") {
     if (urls.length < 2) throw new Error("A Threads carousel needs at least 2 files.");
     if (refs.length > 20) throw new Error(`A Threads carousel holds at most 20 files; this post has ${refs.length}.`);
     const children = [];
@@ -2767,7 +3023,230 @@ async function deleteThreadsPost(result) {
   const token = await freshAccessToken("threads");
   await graphDelete(`https://graph.threads.net/v1.0/${encodeURIComponent(result.platformPostId)}?access_token=${encodeURIComponent(token)}`);
 }
-var SUPPORTED_PUBLISH = ["instagram", "threads"];
+var TIKTOK_API = "https://open.tiktokapis.com";
+var TIKTOK_CHUNK_BYTES = 16 * 1024 * 1024;
+var TIKTOK_MAX_VIDEO_BYTES = 4 * 1024 * 1024 * 1024;
+var TIKTOK_PHOTO_TITLE_LIMIT = 90;
+var TIKTOK_IMAGE_TYPES = /* @__PURE__ */ new Set(["image/jpeg", "image/webp"]);
+var TIKTOK_VIDEO_CONTENT_TYPES = {
+  "video/mp4": "video/mp4",
+  "video/quicktime": "video/quicktime",
+  "video/webm": "video/webm"
+};
+var TIKTOK_FAIL_REASONS = {
+  file_format_check_failed: "TikTok does not accept this file format. Export it as MP4, MOV or WebM.",
+  duration_check_failed: "This video is longer than TikTok allows for this account.",
+  frame_rate_check_failed: "TikTok rejected the frame rate of this video.",
+  picture_size_check_failed: "TikTok rejected the resolution of this media (1080p maximum for photos).",
+  video_pull_failed: "TikTok could not download the video from your public link. Check the tunnel is reachable, then retry.",
+  photo_pull_failed: "TikTok could not download the photos from your public link. Check the tunnel is reachable, then retry.",
+  url_ownership_unverified: "TikTok does not recognise the domain serving this media. Add it under your TikTok app settings (Products \u2192 URL Properties) and verify ownership, or publish the video instead \u2014 video uploads go byte-for-byte to TikTok and need no public link.",
+  internal: "TikTok reported a temporary server problem. Retry the publish."
+};
+var TIKTOK_API_ERRORS = {
+  unaudited_client_can_only_post_to_private_accounts: "TikTok only lets an app that has passed its audit post to public accounts. Until the audit passes, this TikTok account has to be private and the post stays private.",
+  access_token_invalid: "TikTok rejected the access token. Reconnect TikTok under API Connections, then publish again.",
+  invalid_access_token: "TikTok rejected the access token. Reconnect TikTok under API Connections, then publish again.",
+  scope_not_granted: "The TikTok app is missing a scope this post needs. It needs video.upload and video.publish \u2014 check the app permissions in the TikTok developer portal.",
+  user_not_found: "TikTok could not find the authorized account. Reconnect it under API Connections, then publish again.",
+  user_not_authorize: "TikTok has not authorized this account for posting. Reconnect it under API Connections, then publish again.",
+  rate_limit_reached: "TikTok is rate limiting this account right now. Wait a few minutes, then publish again."
+};
+function tiktokErrorSentence(code, rawMessage) {
+  const known = TIKTOK_API_ERRORS[code];
+  if (known) return known;
+  return rawMessage || `TikTok could not complete this step (error code: ${code}).`;
+}
+async function tiktokRequest(path2, token, body, scope) {
+  const res = await fetch(`${TIKTOK_API}${path2}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json; charset=UTF-8" },
+    body: JSON.stringify(body)
+  });
+  let payload = {};
+  try {
+    payload = await res.json();
+  } catch {
+    logDetail(`TikTok ${scope} returned non-JSON`, res.status);
+  }
+  const code = String(payload?.error?.code || (res.ok ? "ok" : `http_${res.status}`));
+  if (!res.ok || code !== "ok") {
+    logPublish("provider-error", {
+      scope,
+      endpoint: path2,
+      httpStatus: res.status,
+      error: code,
+      detail: payload?.error?.message,
+      logId: payload?.error?.log_id
+    });
+    throw new Error(tiktokErrorSentence(code, payload?.error?.message));
+  }
+  return payload?.data || {};
+}
+function tiktokUploadPlan(size) {
+  const chunkSize = Math.min(TIKTOK_CHUNK_BYTES, size);
+  return { chunkSize, totalChunkCount: Math.max(1, Math.floor(size / chunkSize)) };
+}
+function pickTiktokPrivacyLevel(options) {
+  if (!options.length) return "SELF_ONLY";
+  return options.find((o) => o !== "SELF_ONLY") || "SELF_ONLY";
+}
+function tiktokPhotoTitle(caption) {
+  const firstLine = (caption.split("\n")[0] || caption).trim();
+  if (firstLine.length <= TIKTOK_PHOTO_TITLE_LIMIT) return firstLine;
+  return `${firstLine.slice(0, TIKTOK_PHOTO_TITLE_LIMIT - 1).trimEnd()}\u2026`;
+}
+function tiktokPostedId(data) {
+  const ids = data?.publicaly_available_post_id || data?.publish_id || [];
+  return Array.isArray(ids) ? ids.find((id) => typeof id === "string" && id) : void 0;
+}
+async function waitTiktokPublish(publishId, token, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  let last = "";
+  while (Date.now() < deadline) {
+    const data = await tiktokRequest("/v2/post/publish/status/fetch/", token, { publish_id: publishId }, "tiktok/status");
+    last = String(data.status || "").toUpperCase();
+    if (last === "PUBLISH_COMPLETE") return data;
+    if (last === "FAILED") {
+      const reason = String(data.fail_reason || "");
+      throw new Error(TIKTOK_FAIL_REASONS[reason] || `TikTok refused this post (${reason || "unknown reason"}).`);
+    }
+    await sleep(3e3);
+  }
+  throw new Error(`TikTok was still processing this post after ${Math.round(timeoutMs / 1e3)}s (status: ${last || "unknown"}).`);
+}
+async function tiktokSendVideo(abs, uploadUrl, size, contentType) {
+  const { chunkSize, totalChunkCount } = tiktokUploadPlan(size);
+  const handle = await fs.promises.open(abs, "r");
+  try {
+    for (let index = 0; index < totalChunkCount; index++) {
+      const start = index * chunkSize;
+      const end = index === totalChunkCount - 1 ? size : Math.min(start + chunkSize, size);
+      const chunk = Buffer.allocUnsafe(end - start);
+      const { bytesRead } = await handle.read(chunk, 0, chunk.length, start);
+      if (bytesRead !== chunk.length) throw new Error("The video changed on disk while it was being uploaded to TikTok. Re-run the publish.");
+      const res = await fetch(uploadUrl, {
+        method: "PUT",
+        headers: { "Content-Type": contentType, "Content-Range": `bytes ${start}-${end - 1}/${size}` },
+        body: chunk
+      });
+      if (res.status !== 200 && res.status !== 201 && res.status !== 206) {
+        const detail = (await res.text().catch(() => "")).slice(0, 200);
+        logPublish("provider-error", { scope: "tiktok/video-upload", httpStatus: res.status, detail, chunk: index + 1, totalChunkCount });
+        throw new Error(`TikTok refused the video upload (HTTP ${res.status})${detail ? `: ${detail}` : ""}.`);
+      }
+      await res.body?.cancel?.();
+      logPublish("tiktok-chunk-uploaded", { chunk: index + 1, totalChunkCount, bytes: bytesRead });
+    }
+  } finally {
+    await handle.close();
+  }
+}
+async function publishTikTokVideo(post, token, ref, caption, privacyLevel, username, creator) {
+  const started = Date.now();
+  const abs = absForRef(ref);
+  if (!abs) throw new Error(`"${ref.name}" is not in shared media storage, so it cannot be sent to TikTok.`);
+  const st = await fs.promises.stat(abs);
+  const contentType = TIKTOK_VIDEO_CONTENT_TYPES[ref.type];
+  if (!contentType) throw new Error(`TikTok accepts MP4, MOV or WebM video, but "${ref.name}" is ${ref.type || "an unknown type"}.`);
+  if (st.size > TIKTOK_MAX_VIDEO_BYTES) {
+    throw new Error(`"${ref.name}" is ${(st.size / 1024 / 1024).toFixed(0)} MB; TikTok takes videos up to 4 GB.`);
+  }
+  const maxSeconds = Number(creator.max_video_post_duration_sec) || 0;
+  if (maxSeconds) {
+    const info = await probeMediaStreams(abs, st);
+    const seconds = Math.round(info?.duration || 0);
+    if (seconds && seconds > maxSeconds) {
+      throw new Error(`TikTok allows ${maxSeconds}-second videos on this account; "${ref.name}" is ${seconds} seconds. Trim the clip or remove TikTok from the post.`);
+    }
+  }
+  const { chunkSize, totalChunkCount } = tiktokUploadPlan(st.size);
+  const init = await tiktokRequest(
+    "/v2/post/publish/video/init/",
+    token,
+    {
+      post_info: { title: caption, privacy_level: privacyLevel },
+      source_info: { source: "FILE_UPLOAD", video_size: st.size, chunk_size: chunkSize, total_chunk_count: totalChunkCount }
+    },
+    "tiktok/video-init"
+  );
+  if (!init.publish_id || !init.upload_url) throw new Error("TikTok opened the post but returned no upload target.");
+  logPublish("tiktok-init", {
+    postId: post.id,
+    publishId: init.publish_id,
+    bytes: st.size,
+    chunkSize,
+    totalChunkCount,
+    privacyLevel,
+    media: ref.name
+  });
+  await tiktokSendVideo(abs, init.upload_url, st.size, contentType);
+  const done = await waitTiktokPublish(init.publish_id, token, Number(process.env.PUBLISH_VIDEO_TIMEOUT_MS || 6e5));
+  const postId = tiktokPostedId(done);
+  return {
+    status: "success",
+    attemptedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    platformPostId: postId || init.publish_id,
+    containerId: init.publish_id,
+    permalink: postId && username ? `https://www.tiktok.com/@${username}/video/${postId}` : void 0,
+    profileUrl: username ? `https://www.tiktok.com/@${username}` : void 0,
+    via: `TikTok ${username ? `@${username}` : "upload"}`,
+    durationMs: Date.now() - started
+  };
+}
+async function publishTikTokPhoto(post, token, refs, caption, privacyLevel, username) {
+  const started = Date.now();
+  const unusable = refs.filter((r) => !TIKTOK_IMAGE_TYPES.has(r.type));
+  if (unusable.length) {
+    throw new Error(
+      `TikTok photo posts accept JPEG or WebP only, but ${unusable.map((r) => `"${r.name}"`).join(", ")} ${unusable.length === 1 ? "is" : "are"} not. Export them as JPEG, or publish a video instead.`
+    );
+  }
+  const urls = await readyPublicUrls(refs);
+  const init = await tiktokRequest(
+    "/v2/post/publish/content/init/",
+    token,
+    {
+      post_info: { title: tiktokPhotoTitle(caption), description: caption, privacy_level: privacyLevel, auto_add_music: true },
+      source_info: { source: "PULL_FROM_URL", photo_cover_index: 0, photo_images: urls },
+      post_mode: "DIRECT_POST",
+      media_type: "PHOTO"
+    },
+    "tiktok/photo-init"
+  );
+  if (!init.publish_id) throw new Error("TikTok accepted the photo post but returned no publish id.");
+  logPublish("tiktok-init", { postId: post.id, publishId: init.publish_id, privacyLevel, photos: urls.length });
+  const done = await waitTiktokPublish(init.publish_id, token, Number(process.env.PUBLISH_VIDEO_TIMEOUT_MS || 6e5));
+  const postId = tiktokPostedId(done);
+  return {
+    status: "success",
+    attemptedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    platformPostId: postId || init.publish_id,
+    containerId: init.publish_id,
+    permalink: postId && username ? `https://www.tiktok.com/@${username}/photo/${postId}` : void 0,
+    profileUrl: username ? `https://www.tiktok.com/@${username}` : void 0,
+    via: `TikTok ${username ? `@${username}` : "photo"}`,
+    durationMs: Date.now() - started
+  };
+}
+async function publishTikTok(post) {
+  const store = loadStore();
+  const conn = store.tiktok;
+  if (!conn) throw new Error("TikTok is not connected on this machine anymore.");
+  const token = await freshAccessToken("tiktok");
+  const caption = buildCaption(post, "tiktok");
+  const refs = postMediaRefs(post);
+  if (!refs.length) {
+    throw new Error("TikTok cannot publish a text-only post \u2014 attach a video or an image, or remove TikTok from the post.");
+  }
+  const creator = await tiktokRequest("/v2/post/publish/creator_info/query/", token, {}, "tiktok/creator-info");
+  const privacyLevel = pickTiktokPrivacyLevel(Array.isArray(creator.privacy_level_options) ? creator.privacy_level_options.map(String) : []);
+  const username = String(creator.creator_username || conn.accountNames?.[0] || "").replace(/^@/, "");
+  const videoRef = refs.find((r) => r.type.startsWith("video/"));
+  if (videoRef) return publishTikTokVideo(post, token, videoRef, caption, privacyLevel, username, creator);
+  return publishTikTokPhoto(post, token, refs, caption, privacyLevel, username);
+}
+var SUPPORTED_PUBLISH = ["instagram", "threads", "tiktok"];
 var inFlight = /* @__PURE__ */ new Set();
 async function publishOnePlatform(post, platform) {
   if (!SUPPORTED_PUBLISH.includes(platform)) {
@@ -2778,7 +3257,9 @@ async function publishOnePlatform(post, platform) {
     };
   }
   try {
-    return platform === "instagram" ? await publishInstagram(post) : await publishThreads(post);
+    if (platform === "instagram") return await publishInstagram(post);
+    if (platform === "threads") return await publishThreads(post);
+    return await publishTikTok(post);
   } catch (err) {
     const message = err?.message ? String(err.message) : "unknown error";
     logDetail(`publish to ${platform} failed`, message);
@@ -2890,6 +3371,11 @@ async function removeFromPlatforms(postId) {
 }
 var SCHEDULE_TICK_MS = Number(process.env.SCHEDULE_TICK_SECONDS || 20) * 1e3;
 var SCHEDULE_GRACE_MS = Number(process.env.SCHEDULE_GRACE_MINUTES || 120) * 6e4;
+var jitterHolds = /* @__PURE__ */ new Map();
+function jitterHoldMs() {
+  const minutes = Math.max(0, Number(process.env.PUBLISH_JITTER_MINUTES || 0));
+  return minutes * 6e4;
+}
 var PUBLISH_MAX_ATTEMPTS = Number(process.env.PUBLISH_MAX_ATTEMPTS || 3);
 var STALE_PUBLISHING_MS = 10 * 6e4;
 var schedulerTimer = null;
@@ -2934,6 +3420,16 @@ async function schedulerTick() {
         });
         logPublish("missed-window", { postId: post.id, lateMs, graceMs: SCHEDULE_GRACE_MS });
         continue;
+      }
+      const jitterWindow = jitterHoldMs();
+      if (jitterWindow > 0 && post.status === "scheduled") {
+        const heldUntil = jitterHolds.get(post.id);
+        if (heldUntil === void 0) {
+          jitterHolds.set(post.id, now + Math.floor(Math.random() * jitterWindow));
+          continue;
+        }
+        if (now < heldUntil) continue;
+        jitterHolds.delete(post.id);
       }
       await publishPost(post.id, post.attempts > 0 ? "retry" : "scheduler");
     }
@@ -2985,7 +3481,7 @@ function sanitizeIncomingPost(body, existing) {
     scheduledDate: String(body.scheduledDate),
     scheduledTime: String(body.scheduledTime),
     platforms,
-    format: ["image", "video", "carousel"].includes(body?.format) ? body.format : "image",
+    format: ["image", "video", "carousel", "text"].includes(body?.format) ? body.format : "image",
     media,
     baseCaption: typeof body?.baseCaption === "string" ? body.baseCaption.slice(0, 2e4) : "",
     baseHashtags: (Array.isArray(body?.baseHashtags) ? body.baseHashtags : []).filter((t) => typeof t === "string").map((t) => t.slice(0, 100)),
@@ -3013,8 +3509,8 @@ function postWithDiagnostics(post) {
   for (const ref of refs) {
     if (ref.kind === "missing") warnings.push(`"${ref.name}" is not in shared media storage \u2014 re-upload it or pick it from the media library before publishing.`);
   }
-  if (!refs.length) warnings.push("No media attached \u2014 Instagram and Threads need at least one file.");
-  if (!publicBaseUrl()) warnings.push("No public web address configured \u2014 set PUBLIC_MEDIA_BASE_URL or APP_URL to your tunnel/domain.");
+  if (!refs.length && postNeedsMedia(post)) warnings.push("No media attached \u2014 every channel except a Threads Text Thread needs at least one file.");
+  if (postNeedsMedia(post) && !publicBaseUrl()) warnings.push("No public web address configured \u2014 set PUBLIC_MEDIA_BASE_URL or APP_URL to your tunnel/domain.");
   for (const platform of post.platforms) {
     try {
       buildCaption(post, platform);
@@ -3025,6 +3521,78 @@ function postWithDiagnostics(post) {
   }
   return { ...post, mediaRefs: refs.map((r) => ({ name: r.name, kind: r.kind })), warnings };
 }
+var MIME_TO_MEDIA_EXT = {
+  "image/jpeg": ".jpg",
+  "image/png": ".png",
+  "image/webp": ".webp",
+  "image/gif": ".gif",
+  "video/mp4": ".mp4",
+  "video/webm": ".webm",
+  "video/quicktime": ".mov"
+};
+app.post("/api/posts", (req, res) => {
+  const body = req.body || {};
+  if (body.publish === true) {
+    const requested = (Array.isArray(body.platforms) ? body.platforms : []).filter(
+      (p) => PUBLISH_PLATFORMS.includes(p)
+    );
+    if (!requested.some((p) => SUPPORTED_PUBLISH.includes(p))) {
+      const names = requested.length ? requested.map((p) => PLATFORM_NAMES[p]).join(" and ") : "those channels";
+      return res.status(400).json({
+        error: `This build cannot publish to ${names} yet. Drop publish:true to schedule it, or choose ${SUPPORTED_PUBLISH.map((p) => PLATFORM_NAMES[p]).join(" or ")}.`
+      });
+    }
+  }
+  const now = /* @__PURE__ */ new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  const todayFolder = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const mediaInput = Array.isArray(body.media) ? body.media.slice(0, 20) : [];
+  const resolvedMedia = [];
+  for (const item of mediaInput) {
+    if (item && typeof item.data === "string" && item.data.includes(",")) {
+      const [meta, b64] = item.data.split(",");
+      const mime = meta.match(/data:([^;]+)/)?.[1] || "";
+      const ext = MIME_TO_MEDIA_EXT[mime];
+      if (!ext) {
+        return res.status(400).json({ error: "Inline media must be jpeg, png, webp, gif, mp4, webm or mov." });
+      }
+      const buf = Buffer.from(b64.slice(0, item.data.length), "base64");
+      if (!buf.length) return res.status(400).json({ error: "That inline media was empty." });
+      if (buf.length > MAX_MEDIA_BYTES) return res.status(413).json({ error: "That file is too large. Choose one under 1 GB." });
+      const dir = path.join(MEDIA_DIR, todayFolder);
+      fs.mkdirSync(dir, { recursive: true });
+      const baseName = safeFileName(item.name || `upload-${Date.now()}`) || `upload-${Date.now()}`;
+      const parsed = path.parse(baseName);
+      let finalName = parsed.ext ? baseName : `${baseName}${ext}`;
+      for (let i = 1; fs.existsSync(path.join(dir, finalName)); i++) {
+        finalName = `${safeFileName(`${parsed.name || baseName}-${i}${ext}`) || `upload-${Date.now()}-${i}${ext}`}`;
+      }
+      fs.writeFileSync(path.join(dir, finalName), buf);
+      resolvedMedia.push({
+        id: `${todayFolder}/${finalName}`,
+        name: finalName,
+        type: MEDIA_MIME[ext],
+        size: buf.length,
+        url: `/api/storage/media/file?date=${todayFolder}&name=${encodeURIComponent(finalName)}`,
+        folderDate: todayFolder
+      });
+    } else {
+      resolvedMedia.push(item);
+    }
+  }
+  const { post, error } = sanitizeIncomingPost({ ...body, media: resolvedMedia });
+  if (!post) return res.status(400).json({ error });
+  if (getStoredPost(post.id)) {
+    return res.status(409).json({ error: "A post with that id already exists. Use PUT /api/posts/:id to edit it." });
+  }
+  const saved = upsertStoredPost(post);
+  if (body.publish === true) {
+    const started = !inFlight.has(saved.id);
+    if (started) void publishPost(saved.id, "manual").catch((err) => logDetail("instant publish crashed", err));
+    return res.status(201).json({ post: postWithDiagnostics(saved), publish: { started, status: started ? "publishing" : "already publishing" } });
+  }
+  res.status(201).json({ post: postWithDiagnostics(saved) });
+});
 app.get("/api/posts", (_req, res) => {
   const posts = loadPosts().map(postWithDiagnostics);
   res.json({ posts, timezone: localZone(), serverTime: (/* @__PURE__ */ new Date()).toISOString(), scheduler: { tickSeconds: SCHEDULE_TICK_MS / 1e3, graceMinutes: SCHEDULE_GRACE_MS / 6e4, maxAttempts: PUBLISH_MAX_ATTEMPTS, supported: SUPPORTED_PUBLISH } });
@@ -3077,15 +3645,27 @@ app.delete("/api/posts/:id", (req, res) => {
     note: live.length ? "Removing the schedule does not delete what is already live on the platforms. Use Remove from platforms first." : void 0
   });
 });
+function effectiveFormat(post, platform) {
+  return post.platforms.includes(platform) ? post.platformOverrides?.[platform]?.format || post.format : post.format;
+}
+function postNeedsMedia(post) {
+  return post.platforms.some((p) => !(p === "threads" && effectiveFormat(post, p) === "text"));
+}
 async function validatePost(post) {
   const checks = [];
   const refs = postMediaRefs(post);
+  const needsMedia = postNeedsMedia(post);
+  const textTargets = post.platforms.some((p) => p === "threads" && effectiveFormat(post, p) === "text");
   const missing = refs.filter((r) => r.kind === "missing");
-  checks.push({
-    label: "Media files",
-    ok: refs.length > 0 && missing.length === 0,
-    detail: refs.length ? missing.length ? `${missing.length} of ${refs.length} file(s) are not on shared storage: ${missing.map((m) => m.name).join(", ")}` : `${refs.length} file(s) ready (${refs.map((r) => r.kind).join(", ")})` : "No media attached."
-  });
+  if (!needsMedia) {
+    checks.push({ label: "Media files", ok: true, detail: "Text Thread \u2014 no file needed." });
+  } else {
+    checks.push({
+      label: "Media files",
+      ok: refs.length > 0 && missing.length === 0,
+      detail: refs.length ? missing.length ? `${missing.length} of ${refs.length} file(s) are not on shared storage: ${missing.map((m) => m.name).join(", ")}` : `${refs.length} file(s) ready (${refs.map((r) => r.kind).join(", ")})` : textTargets ? "Text Thread is Threads-only \u2014 the other channels need at least one file." : post.format === "text" ? "Instagram cannot take a text-only post \u2014 attach media or remove Instagram from the post." : "No media attached."
+    });
+  }
   const urls = [];
   let urlCheckOk = refs.length > 0 && missing.length === 0;
   let urlDetail = "No media to serve.";
@@ -3107,7 +3687,11 @@ async function validatePost(post) {
       urlDetail = `${urls.length} file(s) downloadable by the platform through ${publicBaseUrl()}`;
     }
   }
-  checks.push({ label: "Public download", ok: urlCheckOk && urls.length > 0, detail: urls.length ? urlDetail : urlDetail });
+  if (!needsMedia && !refs.length) {
+    checks.push({ label: "Public download", ok: true, detail: "Nothing to serve \u2014 a Text Thread publishes without a public URL." });
+  } else {
+    checks.push({ label: "Public download", ok: urlCheckOk && urls.length > 0, detail: urlDetail });
+  }
   for (const platform of post.platforms) {
     if (!SUPPORTED_PUBLISH.includes(platform)) {
       checks.push({ label: `${PLATFORM_NAMES[platform]}`, ok: false, detail: "Not implemented in this build; nothing will be sent." });
@@ -3120,9 +3704,9 @@ async function validatePost(post) {
         let accountNote = "";
         let reachable = true;
         try {
-          const me = await graphRead(`https://graph.instagram.com/${GRAPH_VERSION}/${target.igUserId}?fields=user_type,username&access_token=${encodeURIComponent(target.token)}`);
-          accountNote = `; account type ${me.user_type || "not returned by Meta"}`;
-          if (me.username) logPublish("instagram-account-read", { postId: post.id, username: me.username, userType: me.user_type || null });
+          const me = await graphRead(`https://graph.instagram.com/${GRAPH_VERSION}/${target.igUserId}?fields=username,name&access_token=${encodeURIComponent(target.token)}`);
+          accountNote = me.username ? `; read as @${me.username}` : "; /me returned no username";
+          if (me.username) logPublish("instagram-account-read", { postId: post.id, username: me.username, name: me.name || null });
         } catch (err) {
           reachable = false;
           accountNote = `; /me read failed: ${err?.message || "unknown error"}`;
@@ -3224,6 +3808,11 @@ app.post("/api/posts/:id/publish", async (req, res) => {
   if (inFlight.has(post.id)) return res.status(409).json({ error: "This post is already being published. Watch its status." });
   const platforms = Array.isArray(req.body?.platforms) ? req.body.platforms.filter((p) => post.platforms.includes(p)) : post.platforms;
   if (!platforms.length) return res.status(400).json({ error: "Pick at least one channel to publish." });
+  if (!platforms.some((p) => SUPPORTED_PUBLISH.includes(p))) {
+    return res.status(400).json({
+      error: `This build cannot publish to ${platforms.map((p) => PLATFORM_NAMES[p]).join(" and ")} yet. Choose ${SUPPORTED_PUBLISH.map((p) => PLATFORM_NAMES[p]).join(" or ")}.`
+    });
+  }
   res.status(202).json({ started: true, postId: post.id, platforms, status: "publishing" });
   void publishPost(post.id, "manual").catch((err) => logDetail("manual publish crashed", err));
 });
@@ -3243,7 +3832,7 @@ app.get("/api/publish/log", (req, res) => {
 app.get("/api/publish/readiness", async (_req, res) => {
   const base = publicBaseUrl();
   const store = loadStore();
-  const probe = base ? await probePublicMediaUrl(`${base}/api/health`) : { ok: false, error: "no public address configured" };
+  const probe = base ? await probePublicMediaUrl(`${base}/api/gate/status`) : { ok: false, error: "no public address configured" };
   const accounts = Object.values(store.instagramAccounts || {});
   res.json({
     publicBaseUrl: base,
@@ -3284,5 +3873,6 @@ export {
   app,
   createPickerGate,
   defaultPickerChain,
-  pickFolderNative
+  pickFolderNative,
+  tiktokErrorSentence
 };

@@ -1,16 +1,33 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import path from 'path';
 import {defineConfig, loadEnv} from 'vite';
 
 export default defineConfig(({mode}) => {
   const env = loadEnv(mode, '.', '');
   const oauthPort = env.OAUTH_SERVER_PORT || '8787';
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [
+      react(),
+      tailwindcss(),
+      // TikTok's domain verifier fetches the verification file with a trailing
+      // slash. Without this, that URL falls through to the SPA fallback and
+      // returns index.html at 200 — no signature, so verification fails even
+      // though the exact path serves the right bytes.
+      {
+        name: 'tiktok-verification-trailing-slash',
+        configureServer(server) {
+          server.middlewares.use((req, _res, next) => {
+            if (req.url && /^\/tiktok[0-9A-Za-z]+\.txt\//.test(req.url)) {
+              req.url = req.url.replace(/\.txt\/(?=$|\?)/, '.txt');
+            }
+            next();
+          });
+        },
+      },
+    ],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': import.meta.dirname,
       },
     },
     server: {
@@ -26,7 +43,9 @@ export default defineConfig(({mode}) => {
         // Vite's dev server serves project-root files on demand. The defaults
         // deny .env* — but NOT .secrets/, where OAuth tokens and the media
         // signing + session keys live, nor the backend source. Deny both.
-        deny: ['.env', '.env.*', '*.local', '*.{crt,pem}', '**/.secrets/**', '**/.secrets', 'server.ts', '/server.ts'],
+        // server.js is the built backend (`pnpm build:server`); it must be
+        // denied too or the whole API surface is readable on the dev port.
+        deny: ['.env', '.env.*', '*.local', '*.{crt,pem}', '**/.secrets/**', '**/.secrets', 'server.ts', '/server.ts', 'server.js', '/server.js'],
       },
       proxy: {
         // changeOrigin must stay false: the backend's remote-client gate

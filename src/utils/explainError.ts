@@ -14,6 +14,20 @@ interface Rule {
   explain: (raw: string) => ExplainedError;
 }
 
+// TikTok only lets an unaudited app post to private accounts. The backend
+// sends this sentence; the second rule also recognises TikTok's own raw
+// wording, which older posts still carry.
+const TIKTOK_PRIVATE_ACCOUNT: ExplainedError = {
+  title: 'TikTok needs a private account for now',
+  message:
+    'TikTok only lets an app that has passed its audit post to public accounts. Until the audit passes, this TikTok account has to be private and the post stays private.',
+  steps: [
+    'In TikTok: Settings → Privacy → Account privacy → Private.',
+    'Or wait for the Content Posting API audit to pass, then public posts work too.',
+  ],
+  tone: 'blocked',
+};
+
 const RULES: Rule[] = [
   {
     match: /api access blocked|code 200/i,
@@ -39,6 +53,49 @@ const RULES: Rule[] = [
       title: 'Instagram cannot delete here',
       message: 'Meta only allows API deletes for Instagram connected through a Facebook Page.',
       steps: ['Delete the post in the Instagram app.', 'Or connect Instagram through a Facebook Page.'],
+      tone: 'setup',
+    }),
+  },
+  {
+    // Older posts still carry TikTok's raw wording from before the backend
+    // translated this error, so keep recognising it.
+    match: /please review our integration guidelines/i,
+    explain: () => ({...TIKTOK_PRIVATE_ACCOUNT}),
+  },
+  {
+    // TikTok sentences produced by the backend (server.ts -> tiktokErrorSentence).
+    // They are matched before the generic Meta rules below, which would
+    // otherwise claim a TikTok failure is a Meta permission problem.
+    match: /audit post to public accounts/i,
+    explain: () => ({...TIKTOK_PRIVATE_ACCOUNT}),
+  },
+  {
+    match: /reconnect tiktok under api connections/i,
+    explain: () => ({
+      title: 'Reconnect TikTok',
+      message: 'TikTok no longer accepts the saved login for this account.',
+      steps: ['Open API Connections → TikTok → Reconnect.', 'Approve the permissions, then press Retry.'],
+      tone: 'setup',
+    }),
+  },
+  {
+    match: /missing a scope this post needs/i,
+    explain: () => ({
+      title: 'The TikTok app needs a permission',
+      message: 'The TikTok app is missing a scope this post needs (video.upload and video.publish).',
+      steps: [
+        'Enable the Content Posting API for the app in the TikTok developer portal.',
+        'Reconnect TikTok, then press Retry.',
+      ],
+      tone: 'setup',
+    }),
+  },
+  {
+    match: /not implemented in this build/i,
+    explain: () => ({
+      title: 'This channel is not implemented yet',
+      message: 'This build does not publish to that channel, so nothing was sent there.',
+      steps: ['Pick another channel for this post.'],
       tone: 'setup',
     }),
   },
@@ -209,8 +266,8 @@ const RULES: Rule[] = [
 const FALLBACK: Rule = {
   match: /./,
   explain: () => ({
-    title: 'Platform refused the post',
-    message: 'Meta returned an error this app does not recognise.',
+    title: 'The platform refused the post',
+    message: 'The platform returned an error this app does not recognise.',
     steps: ['Press Retry once.', 'If it repeats, copy the technical details for support.'],
     tone: 'retry',
   }),

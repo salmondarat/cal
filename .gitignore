@@ -14,3 +14,17 @@ coverage/
 
 # local CLI tool state
 .qoder/
+
+# scratch space for agent sessions and context bundles
+.tmp/
+
+# TikTok domain-verification tokens: regenerated per app instance, and they
+# are public by design. The files stay on disk and keep serving the domain.
+public/tiktok*.txt
+
+# Remotion demo pipeline: the source is tracked, the generated media,
+# captures and renders are not (regenerate with video/capture/capture-demo.ts).
+video/assets/
+video/out/
+video/public/shots/
+video/shots/

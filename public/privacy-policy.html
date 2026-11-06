@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy Policy — Relate Social</title>
+<style>
+  :root { color-scheme: light dark; }
+  body {
+    margin: 0;
+    padding: 2.5rem 1.25rem 4rem;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.65;
+    background: #fafafa;
+    color: #1a1a1a;
+  }
+  main { max-width: 46rem; margin: 0 auto; }
+  h1 { font-size: 1.6rem; margin: 0 0 .25rem; }
+  h2 { font-size: 1.1rem; margin: 2.2rem 0 .5rem; }
+  h3 { font-size: 1rem; margin: 1.4rem 0 .35rem; }
+  p, li { font-size: .95rem; }
+  ul { padding-left: 1.25rem; }
+  code {
+    font-size: .85em;
+    background: rgba(0,0,0,.06);
+    padding: .1em .35em;
+    border-radius: .3em;
+  }
+  .meta { color: #666; font-size: .88rem; margin-bottom: 2rem; }
+  a { color: inherit; }
+  nav ul { list-style: none; padding: 0; display: flex; gap: 1rem; margin-top: 3rem; border-top: 1px solid rgba(0,0,0,.12); padding-top: 1rem; font-size: .9rem; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #121212; color: #e6e6e6; }
+    code { background: rgba(255,255,255,.1); }
+    .meta { color: #999; }
+    nav ul { border-top-color: rgba(255,255,255,.15); }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Privacy Policy</h1>
+  <p class="meta">App: <strong>Relate Social</strong> — operates at <code>relate.internalc.my.id</code> · Last updated: November 5, 2026</p>
+
+  <p>Relate Social is a personal, self-hosted social-media scheduling tool. It lets its operator draft posts, connect social-media accounts, and publish scheduled text, photo, and video posts to connected platforms through their official APIs. This policy explains what information the app handles, where it goes, and how it is protected.</p>
+
+  <h2>1. The app is self-hosted</h2>
+  <p>Relate Social runs on the operator's own computer. It is not a hosted service with central servers: the app's database, uploads, and settings live in a local data folder on that computer. Nothing is stored on a Relate Social "server somewhere in the cloud" beyond what follows in section 3.</p>
+
+  <h2>2. What information the app handles</h2>
+  <h3>Platform connections</h3>
+  <p>When a social-media account (TikTok, Facebook, Instagram, Threads, YouTube) is connected, the app stores:</p>
+  <ul>
+    <li>the platform user ID and display name of the connected account;</li>
+    <li>OAuth access tokens and refresh tokens, used to publish on the account owner's behalf;</li>
+    <li>connection metadata (which scopes were granted, when the connection was established).</li>
+  </ul>
+  <h3>Scheduled content</h3>
+  <ul>
+    <li>post text, captions, titles, hashtags, and scheduling metadata;</li>
+    <li>media files (photos and videos) the account owner attaches or imports into the library;</li>
+    <li>publish status and platform-side post identifiers for posts that were queued or published.</li>
+  </ul>
+  <h3>App settings</h3>
+  <p>Paths to local media folders, timezone, and app preferences.</p>
+
+  <h2>3. Where information goes</h2>
+  <ul>
+    <li><strong>TikTok (Content Posting API)</strong> — when a post is published to TikTok, the post content is sent to TikTok. Video files are uploaded directly from the operator's disk to TikTok; photo posts are fetched by TikTok from a signed download link (see below).</li>
+    <li><strong>Meta (Facebook, Instagram, Threads)</strong> — when a post is published to those platforms, the post content and a download URL for attached media are submitted to Meta's APIs via the operator's tunnel.</li>
+    <li><strong>Google (YouTube)</strong> — account linking via Google OAuth.</li>
+    <li><strong>Cloudflare</strong> — the app is reachable through a Cloudflare tunnel. Cloudflare relays the traffic to this domain; like any network transit, request metadata is involved in serving each connection.</li>
+  </ul>
+  <p>No other third parties receive the app's data. There are no analytics, advertising, or tracking services in the app.</p>
+
+  <h2>4. Signed public media links</h2>
+  <p>Platforms such as TikTok (photo posts) require a publicly downloadable URL for media. The app generates signed links of the form <code>/api/public-media/&lt;token&gt;</code> for exactly this purpose. These links are cryptographically signed, tied to one media file, and expire automatically after a few hours. Anyone who obtains such a link can download that file until it expires; links are only shared with the connected platform when publishing.</p>
+
+  <h2>5. Access control</h2>
+  <p>The app's interface is behind a password gate. A visitor who is not authenticated is served a login page instead of app content. The only intentionally public endpoints are the password gate itself, its status check, the signed public-media links described above, and static legal files such as this page.</p>
+
+  <h2>6. Retention and deletion</h2>
+  <ul>
+    <li>App data persists locally until the account owner deletes it: deleting a draft or scheduled post removes it from the app.</li>
+    <li>Disconnecting a platform removes that platform's stored tokens from the app.</li>
+    <li>Removing app data entirely removes all locally stored posts, media, tokens, and settings.</li>
+    <li>Note that some platforms cannot remove a published post through their API — for example, TikTok's Content Posting API provides no delete endpoint. Removal of such posts must be done in the platform's own app.</li>
+  </ul>
+
+  <h2>7. Cookies</h2>
+  <p>The app sets one cookie (or equivalent session token) solely to keep the password-gate session authenticated. No advertising or analytics cookies are used.</p>
+
+  <h2>8. Children</h2>
+  <p>Relate Social is a personal tool, not intended for use by anyone beyond its operator and invited account-holders. It is not directed to children.</p>
+
+  <h2>9. Changes to this policy</h2>
+  <p>If the app's data handling changes, this page will be updated and the date above will change.</p>
+
+  <h2>10. Contact</h2>
+  <p>Questions about this policy can be raised through the Relate Social application or directly to the operator of <code>relate.internalc.my.id</code>.</p>
+
+  <nav>
+    <ul>
+      <li><a href="/terms-of-service.html">Terms of Service</a></li>
+      <li><a href="/">← Back to app</a></li>
+    </ul>
+  </nav>
+</main>
+</body>
+</html>
