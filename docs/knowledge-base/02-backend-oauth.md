@@ -1,30 +1,36 @@
-# 02 — Backend: OAuth, Tokens, Verification, Media API
+# 02 — Backend: OAuth, Tokens, Verification, Media API, Publishing
 
-Scope: `server.ts` (942 lines). It is the only server-side code in the repository
-and owns every secret-bearing operation.
+Scope: `server.ts` (≈4.7k lines). It is the only server-side code in the
+repository and owns every secret-bearing operation.
 
 ---
 
 ## 1. Structure
 
-| Region | Lines | Content |
-| --- | --- | --- |
-| Config & constants | 1–27 | Ports, app IDs, Graph version, fallback chains |
-| Token store | 29–54 | `StoredConnection`, `loadStore`, `saveStore` |
-| OAuth state | 56–78 | In-memory map + durable `.secrets/oauth-states.json` |
-| Helpers | 80–126 | Token masking, config guard, callback HTML, public connection view |
-| Meta | 128–249 | Facebook + Instagram-via-Page |
-| TikTok | 251–320 | OAuth 2.0 + PKCE |
-| YouTube | 322–394 | Google OAuth 2.0 |
-| Threads | 396–478 | Threads API |
-| Instagram Login | 480–556 | Standalone Instagram flow |
-| Media storage | 558–738 | Date-folder disk store and endpoints |
-| Refresh | 740–800 | `needsRefresh`, `freshAccessToken` |
-| Shared API | 802–933 | health, connections, verify, disconnect |
-| Listen | 935–942 | Startup logs and missing-credential warnings |
+Sections are separated by `// ----------` comments. The map below is by region;
+the line numbers drift as the file changes, so treat them as orientation.
 
-There is no router module, middleware layer, database, or test file. Sections
-are separated by `// ----------` comments.
+| Region | Content |
+| --- | --- |
+| Config & constants | Ports, app IDs, Graph version, fallback chains |
+| Access gate | `APP_PASSWORD` check, session cookie, `/gate/login`, `/api/gate/status` |
+| Token store | `StoredConnection`, `loadStore`, `saveStore`, multi-Instagram map |
+| OAuth state | In-memory map + durable `.secrets/oauth-states.json` |
+| Meta | Facebook + Instagram-via-Page |
+| TikTok | OAuth 2.0 + PKCE |
+| YouTube | Google OAuth 2.0 |
+| Threads | Threads API |
+| Instagram Login | Standalone Instagram flow |
+| Universal media storage | Date-folder disk store and endpoints |
+| Thumbnails | `sharp` resize + WebP cache |
+| Browser-playable video | ffmpeg remux/re-encode + cached stream |
+| Local folder library | Indexed folders, thumbnails, streaming |
+| Folder browsing | Browse roots, `GET /api/fs/dirs`, native picker, device import |
+| Shared API | health, connections, verify, disconnect |
+| Publishing | Media URLs, post store, audit log, caption assembly, Graph helpers, TikTok publishing, orchestration, scheduler |
+| Publishing API | `/api/posts*`, `/api/publish/*` |
+
+There is no router module, middleware layer, or database.
 
 ---
 
@@ -51,9 +57,11 @@ interface StoredConnection {
 Store keys (`type Store`): `meta`, `tiktok`, `youtube`, `threads`, `instagram`.
 Facebook has **no key of its own** — it is `meta`. Instagram can exist twice:
 inside `meta.metaPages[].instagram*` (Page-linked) and as `instagram`
-(standalone Login).
+(standalone Login). Standalone Instagram accounts are additionally kept in an
+`instagramAccounts` map (keyed by IG user id) with an `activeInstagramId`
+pointer, so several Login accounts can be connected at once.
 
-`publicConnections()` (`server.ts:110-126`) strips `accessToken`, `refreshToken`
+`publicConnections()` strips `accessToken`, `refreshToken`
 and `metaPages`, returning only:
 
 ```ts
@@ -61,7 +69,7 @@ and `metaPages`, returning only:
   connectedAt, expiresAt }
 ```
 
-Masking (`server.ts:80-83`): tokens ≤ 12 chars → first 3 + `...`; longer → first 8
+Masking: tokens ≤ 12 chars → first 3 + `...`; longer → first 8
 + `...` + last 4.
 
 ---
@@ -79,20 +87,31 @@ Masking (`server.ts:80-83`): tokens ≤ 12 chars → first 3 + `...`; longer →
 | `GET /auth/google/start` → `/auth/google/callback` | Google OAuth (YouTube) | none |
 | `POST /api/verify/:platform` | Real identity handshake; refreshes if needed | none |
 | `POST /api/disconnect/:platform` | Delete one stored connection group | none |
-| `GET /api/storage/info` | Data dir, counts, 1 GB cap | none |
+| `POST /api/instagram/active` | Choose which Instagram Login account is active | none |
+| `POST /gate/login` · `GET /api/gate/status` | Password gate (both exempt from the gate) | none |
+| `GET /api/storage/info` | Data dir, counts, 1 GB cap, free disk space | none |
 | `GET /api/storage/media/dates` | `[{date, files, bytes}]`, newest first | none |
 | `GET /api/storage/media?date=…` | File metadata for one date folder | none |
 | `GET /api/storage/media/file?date=&name=` | Stream a file | none |
 | `POST /api/storage/media?date=&name=` | Raw-body upload | none |
 | `DELETE /api/storage/media?date=&name=` | Delete a file | none |
-| `GET /api/public-media/:token` | HMAC-signed media link (6h) for Meta to download | signature |
+| `GET /api/storage/thumbnail` · `…/video-thumbnail` · `…/stream` · `…/stream/status` | Cached thumbnail / browser-playable copy | none |
+| `GET /api/fs/dirs` · `GET /api/fs/folder-picker` | Folder listing, native picker capability | locality check |
+| `GET|POST /api/library/roots` · `DELETE /api/library/roots/:id` | Indexed folders | locality check |
+| `GET /api/library/list|file|thumbnail|video-thumbnail|stream|stream/status` | Browse and read indexed folders | locality check |
+| `POST /api/library/pick-folder` | Open the native folder dialog on the backend machine | locality check |
+| `GET|POST|DELETE /api/imports` · `GET /api/imports/files` | Device folder import | none |
+| `GET /api/public-media/:token` | HMAC-signed media link (6h) for Meta and TikTok to download | signature |
 | `GET /api/posts` · `GET /api/posts/:id` | Server-side schedule with delivery state + warnings | none |
+| `POST /api/posts` | Create one post (inline base64 media allowed, `publish: true` to send now) | none |
 | `PUT /api/posts/:id` | Create/update a post (status is only `draft` or `scheduled`) | none |
 | `POST /api/posts/sync` | Bulk-import posts from a browser's localStorage | none |
 | `DELETE /api/posts/:id` | Remove from the schedule (does not unpublish) | none |
 | `POST /api/posts/:id/publish` | Start a delivery job; replies `202`, poll the post | none |
 | `POST /api/posts/:id/validate` | Pre-flight checks without sending | none |
-| `POST /api/posts/:id/unpublish` | Delete published media from Instagram/Threads | none |
+| `POST /api/posts/:id/unpublish` | Delete published media from Instagram/Threads (TikTok has no delete endpoint) | none |
+| `POST /api/posts/:id/reset-platform` | Clear one channel's result so it can be sent again | none |
+| `POST /api/posts/:id/refresh-links` | Re-sign the public media links for a post | none |
 | `GET /api/publish/log?limit=&postId=` | Tail of `logs/publish.jsonl` | none |
 | `GET /api/publish/readiness` | Public URL probe, scheduler config, connected accounts | none |
 
@@ -104,6 +123,10 @@ Delivery state lives in `<RELATE_DATA_DIR>/posts.json`; the scheduler ticks ever
 `SCHEDULE_TICK_SECONDS` (20) and publishes posts whose `publishAt` has passed,
 unless they are more than `SCHEDULE_GRACE_MINUTES` (120) late — those are marked
 `failed`. `server.ts` groups all of this under `Publishing` section headers.
+
+The readiness probe fetches `${publicBaseUrl}/api/gate/status`, **not**
+`/api/health`: the gate always lets `/api/gate/status` through, so the probe
+measures the tunnel rather than the app's own authentication.
 
 `GET /api/health` shape:
 
@@ -119,8 +142,8 @@ unless they are more than `SCHEDULE_GRACE_MINUTES` (120) late — those are mark
 }
 ```
 
-Quirk: `threadsConfigured` checks `META_APP_ID && META_APP_SECRET`
-(`server.ts:809`), even though the Threads flow checks `THREADS_*` (which itself
+Quirk: `threadsConfigured` checks `META_APP_ID && META_APP_SECRET`,
+even though the Threads flow checks `THREADS_*` (which itself
 falls back to `META_*`). In practice both are equivalent under the fallback.
 
 ---
@@ -136,13 +159,14 @@ Start routes:
 4. 302 to the provider authorize URL.
 
 `pendingStates` is a `Map`; every mutation rewrites `.secrets/oauth-states.json`.
-On boot, the file is rehydrated (`server.ts:76-78`). `consumeState` deletes the
+On boot, the file is rehydrated. `consumeState` deletes the
 entry on read (single-use), so a **backend restart between start and callback is
 survivable**, but replaying a callback is not.
 
-Callback pages are generated by `callbackHtml` (`server.ts:100-108`):
+Callback pages are generated by `callbackHtml`:
 
-- Human-readable success/failure heading and detail.
+- Human-readable success/failure heading and detail (tags stripped and the
+  remainder escaped).
 - `window.opener.postMessage({ type:'relate-oauth', platform, ok, message }, '*')`.
 - Auto-close after 1.5 s.
 
@@ -156,7 +180,7 @@ Provider callback branches check `pending.platform` to prevent state mixing.
 
 Credentials: `META_APP_ID`, `META_APP_SECRET`.
 
-Requested scopes (`server.ts:130-138`):
+Requested scopes:
 
 ```
 pages_show_list, pages_read_engagement, pages_manage_posts,
@@ -195,9 +219,12 @@ Notes:
 
 Credentials: `THREADS_APP_ID` / `THREADS_APP_SECRET` (fallback to Meta).
 
-Scopes: `threads_basic`, `threads_content_publish`, `threads_manage_replies`.
+Scopes: `threads_basic`, `threads_content_publish`, `threads_delete`,
+`threads_manage_replies`. `threads_delete` is what makes "Remove from
+platforms" work for a Threads post; without it the backend refuses with a
+sentence telling the operator to reconnect and approve the permission.
 
-Redirect URI (`server.ts:400-405`): Threads requires HTTPS. If `APP_BASE` starts
+Redirect URI: Threads requires HTTPS. If `APP_BASE` starts
 with `http://`, the backend uses
 `https://redirectmeto.com/${APP_BASE}/auth/threads/callback`; otherwise it uses
 `${APP_BASE}/auth/threads/callback`. This proxy URL must be registered in the
@@ -255,8 +282,10 @@ Sequence:
 
 Refresh: same token endpoint with `grant_type=refresh_token`.
 
-Sandbox accounts must be listed in the app's Sandbox → Target users, and sandbox
-client keys must be used until the app passes review.
+The live app runs in **production** mode with the **Content Posting API**
+enabled. Until its audit passes, TikTok only lets the app post to **private**
+accounts and the published posts stay private — the backend surfaces that as
+`unaudited_client_can_only_post_to_private_accounts` in plain language.
 
 ### 5.5 YouTube — Google OAuth 2.0
 
@@ -283,7 +312,7 @@ Workspace accounts may hit `invalid_rapt` if the OAuth app is not admin-approved
 
 ## 6. Token refresh
 
-`freshAccessToken(storeKey)` (`server.ts:744-800`) is only called by verification:
+`freshAccessToken(storeKey)` is called by verification **and** by publishing:
 
 - Refresh when `expiresAt - now < 5 minutes`.
 - Otherwise return the stored access token.
@@ -301,13 +330,13 @@ Workspace accounts may hit `invalid_rapt` if the OAuth app is not admin-approved
 If a required refresh token is missing, the call throws a reconnect message.
 
 There is no proactive background refresh; tokens refresh lazily on
-`/api/verify/:platform`.
+`/api/verify/:platform` and on each publish.
 
 ---
 
 ## 7. Verification behaviour
 
-`POST /api/verify/:platform` (`server.ts:820-922`) evaluates branches in this
+`POST /api/verify/:platform` evaluates branches in this
 order:
 
 1. **`instagram` with `store.instagram`** → refresh if needed, call
@@ -325,27 +354,74 @@ order:
 Note the precedence: if standalone Instagram is connected, testing "Instagram"
 never falls through to the Meta/Page route.
 
+The **Check** button (`POST /api/posts/:id/validate`) reads the Instagram
+account with `fields=username,name`. The Instagram User node has no
+`user_type` field — asking for it made the read fail outright and made a
+working Instagram connection look unreachable in every check.
+
 ---
 
-## 8. Media API (summary)
+## 8. Publishing (summary)
+
+Detailed contracts and safety rules are in
+[06-known-gaps-and-recipes.md](./06-known-gaps-and-recipes.md) §1. Backend
+essentials:
+
+- `SUPPORTED_PUBLISH = ['instagram', 'threads', 'tiktok']`. YouTube and Facebook
+  Page return `status: 'skipped'` with an explicit "not implemented in this
+  build" error — never a silent success.
+- A publish is only `success` when the provider returned an id. For TikTok that
+  is the `publish_id` (and the published post id when TikTok returns one).
+- **TikTok video**: `POST /v2/post/publish/video/init/` with `source:
+  FILE_UPLOAD` → chunked `PUT` of the file straight from disk (16 MB chunks) →
+  poll `POST /v2/post/publish/status/fetch/` until `PUBLISH_COMPLETE`. No public
+  URL and no tunnel are needed for this path.
+- **TikTok photo**: `POST /v2/post/publish/content/init/` with `media_type:
+  PHOTO`, `post_mode: DIRECT_POST`, and `source_info.source: PULL_FROM_URL`
+  pointing at the app's signed `/api/public-media/:token` links. TikTok only
+  accepts photos by pulling them from a URL, so this path needs the tunnel and
+  a domain verified in the TikTok app's URL Properties.
+- Limits enforced before sending: video title ≤ 2200 characters, photo title
+  ≤ 90, photo description ≤ 4000, JPEG and WebP only for photos, 1080p
+  maximum, 4 GB maximum, and the account's `max_video_post_duration_sec`
+  (checked with the existing ffprobe path).
+- TikTok API error codes are translated into plain sentences by
+  `tiktokErrorSentence()` — known codes include
+  `unaudited_client_can_only_post_to_private_accounts`,
+  `url_ownership_unverified` and `video_pull_failed`; an unknown code keeps
+  TikTok's own message.
+- `POST /api/posts/:id/unpublish` deletes the Instagram and Threads copies.
+  TikTok has no delete endpoint in this API, so the response says so instead
+  of pretending. Deleting a Threads post needs the `threads_delete` scope.
+- Every phase is appended to `<DATA_DIR>/logs/publish.jsonl` and served by
+  `GET /api/publish/log`.
+
+---
+
+## 9. Media API (summary)
 
 Detailed contracts and safety rules are in
 [04-data-and-storage.md](./04-data-and-storage.md). Endpoint-level essentials:
 
-- Base dir: `RELATE_DATA_DIR` or `%LOCALAPPDATA%\RelateSocial`; media lives in a
+- Base dir: `RELATE_DATA_DIR`, else `~/.local/share/RelateSocial` (Linux/XDG),
+  `~/Library/Application Support/RelateSocial` (macOS) or
+  `%LOCALAPPDATA%\RelateSocial` (Windows); media lives in a
   `media` subdirectory.
 - Only directories matching `^\d{4}-\d{2}-\d{2}$` are scanned.
-- Upload accepts raw bytes (`express.raw({ type:'*/*', limit:'…b' })`), maximum
-  1 GB (1,073,741,824 bytes), buffered fully in memory before writing.
+- Upload accepts raw bytes (`express.raw({ type: () => true, limit: '…b' })`),
+  maximum 1 GB (1,073,741,824 bytes), buffered fully in memory before writing.
 - Allowed extensions: `.jpg .jpeg .png .webp .gif .mp4 .webm .mov`.
 - Filenames are sanitized to `[A-Za-z0-9._ -]`, leading dots stripped, max 180
   chars; collisions get `-1`, `-2`, … suffixes.
 - Path resolution is constrained to the media root; invalid date/name returns 400.
 - Reads stream from disk with a MIME map and `Cache-Control: no-cache`.
+- `GET /api/public-media/:token` serves a signed link (HMAC, 6-hour TTL) to the
+  existing file resolvers; the signing key lives in
+  `.secrets/media-signing.key`.
 
 ---
 
-## 9. Security model and known risks
+## 10. Security model and known risks
 
 Intended model: **local, single-user, trusted machine**. Nothing below is a
 vulnerability in that model, but each matters if the backend is exposed (for
@@ -353,11 +429,11 @@ example through the Cloudflare Tunnel used for OAuth).
 
 | Risk | Detail |
 | --- | --- |
-| No authentication | Every `/api/*` and `/auth/*` endpoint is open to anyone who can reach the origin |
+| No authentication by default | Every `/api/*` and `/auth/*` endpoint is open to anyone who can reach the origin. `APP_PASSWORD` adds an optional password gate (see below) |
 | Binds all interfaces | `app.listen(PORT)` listens on `0.0.0.0`, not loopback |
 | Token files in plaintext | `.secrets/connections.json`; mode `0600` is best-effort and ignored on Windows |
-| Unescaped callback HTML | `callbackHtml` interpolates provider/user detail into HTML (`server.ts:100-108`); a malicious error string could inject markup into an origin-served page |
-| `postMessage('*')` | Callback posts to any opener; the modal does not validate `event.origin` (`ApiSettingsModal.tsx:124-142`) |
+| Callback HTML | `callbackHtml` strips tags and escapes the remaining text, so provider detail cannot inject markup into the origin-served page |
+| `postMessage('*')` | Callback posts to any opener; the modal does not validate `event.origin` |
 | Absolute path disclosure | `/api/storage/info` returns the server's absolute data directory |
 | Memory pressure | A 1 GB upload is fully buffered in Express memory |
 | No CSRF/rate limits | Any page able to POST to the origin can disconnect accounts or verify with stored tokens |
@@ -367,9 +443,17 @@ Positive controls: secrets never reach the browser; state is single-use;
 filenames/dates are validated; path traversal is blocked; tokens are masked in
 all responses; `Cache-Control: no-cache` on media.
 
+**The optional access gate.** Setting `APP_PASSWORD` puts the whole app behind
+a password gate: a 30-day HttpOnly `relate_session` cookie bound to the
+password hash. Gate-exempt paths are `/gate/*`, `/api/gate/status` and
+`/api/public-media/*` — the last one because Meta and TikTok fetch media
+without a session. Static files under `public/` are served by Vite and are
+public, which is how the TikTok verification file and the legal pages stay
+reachable for auditors.
+
 ---
 
-## 10. How to extend the backend safely
+## 11. How to extend the backend safely
 
 To add a platform:
 
@@ -385,8 +469,12 @@ To add a platform:
 7. Register the callback `${APP_URL}/auth/<provider>/callback` in the provider
    portal and update `docs/platform-setup.md`.
 
-To implement real publishing, add new authenticated server endpoints that call
-`freshAccessToken` / load `store.<group>` and post media, then expose a
-frontend action. The existing media files are local paths, so publishing requires
-either multipart upload from disk or a publicly reachable media URL; this is not
-provided by the current code.
+To implement real publishing, add a `publish<Platform>(post): Promise<PlatformResult>`
+next to `publishInstagram()` / `publishTikTok()`, then add the platform to
+`SUPPORTED_PUBLISH` and — if the platform supports deletion — extend
+`removeFromPlatforms()`. The media files are local paths, so a publisher either
+streams the file to the provider (TikTok video does this) or hands over a
+publicly reachable media URL (Meta, and TikTok photos). Both mechanisms already
+exist: `absForRef()` for local paths and `readyPublicUrls()` for signed links.
+The full recipe is in
+[06-known-gaps-and-recipes.md](./06-known-gaps-and-recipes.md) §4.5.

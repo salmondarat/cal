@@ -5,20 +5,21 @@ universal media library, and **real OAuth connections** to Instagram, Facebook,
 Threads, TikTok and YouTube. Preview every post through authentic in-app device
 simulators before scheduling.
 
-> **Publishing is real for Instagram and Threads.** The backend creates the
+> **Publishing is real for Instagram, Threads and TikTok.** The backend creates the
 > media container, waits for the platform to finish processing, publishes, and
 > records the post id, permalink, or the provider's exact error in
-> `<data dir>\logs\publish.jsonl`. A scheduler publishes at the scheduled time
+> `<data dir>/logs/publish.jsonl`. A scheduler publishes at the scheduled time
 > (backend local clock, 2-hour late grace, 3 retries with backoff), optionally
 > delayed by a random `PUBLISH_JITTER_MINUTES` window so timestamps are not
 > exactly on the minute. "Publish
-> now" sends immediately. TikTok, YouTube and Facebook pages are still
+> now" sends immediately. YouTube and Facebook pages are still
 > schedule-only — the app never pretends to have posted to them.
 >
 > Two prerequisites for a live publish: the media file must sit in shared
 > storage (uploaded through the app or picked from the local library), and
 > `PUBLIC_MEDIA_BASE_URL`/`APP_URL` must point at a public HTTPS address,
-> because Meta downloads the file itself. See
+> because Meta and TikTok photos download the file themselves. TikTok **video**
+> is exempt — it is streamed straight to TikTok's upload endpoint. See
 > [docs/platform-setup.md](docs/platform-setup.md) for the tunnel setup and the
 > "API access blocked" error.
 
@@ -50,22 +51,24 @@ simulators before scheduling.
   Connection" handshake.
 - **Multiple Instagram accounts** — connect several Instagram Login accounts, switch
   the active one in Settings, and pick a specific account per post in the composer.
+- **Real publishing** — Instagram, Threads and TikTok posts are actually delivered
+  by the backend (see [Publishing](#publishing)).
 
 ## Architecture
 
 ```
 Browser (React + Vite :3000)
-   │  /api/*  and  /auth/*  (Vite dev proxy)
+   │  /api/*  and  /auth/*  and  /gate/*  (Vite dev proxy)
    ▼
 OAuth backend (Express, server.ts, :8787)
    ├─ Meta Graph API v26          (Facebook Pages + Instagram via Page)
    ├─ Instagram API               (Instagram Login, graph.instagram.com)
    ├─ Threads API                 (graph.threads.net)
-   ├─ TikTok Open API v2          (OAuth 2.0 + PKCE)
+   ├─ TikTok Open API v2          (OAuth 2.0 + PKCE, Content Posting API)
    └─ YouTube Data API v3         (Google OAuth 2.0)
         │
         ├─ .secrets/connections.json      tokens (git-ignored, never sent to the browser)
-        └─ %LOCALAPPDATA%\RelateSocial\media\YYYY-MM-DD\...   media files
+        └─ <data dir>/media/YYYY-MM-DD/…  media files
 ```
 
 - App secrets stay **only** in the backend (`.env` + disk); the UI receives masked tokens.
@@ -88,7 +91,7 @@ pnpm dev:server             # terminal 1 — OAuth backend on :8787
 pnpm dev                    # terminal 2 — Vite on :3000
 ```
 
-Open the app → header **API Keys** → connect a platform → **Test API Connection**.
+Open the app → sidebar **API connections** → connect a platform → **Test API Connection**.
 
 ### Environment variables
 
@@ -99,10 +102,12 @@ Open the app → header **API Keys** → connect a platform → **Test API Conne
 | `META_GRAPH_VERSION` | Graph API version (default `v26.0`) |
 | `THREADS_APP_ID` / `THREADS_APP_SECRET` | Meta app with the Threads API (falls back to `META_*`) |
 | `IG_APP_ID` / `IG_APP_SECRET` | App with Instagram Login (falls back to `THREADS_*`) |
-| `TIKTOK_CLIENT_KEY` / `TIKTOK_CLIENT_SECRET` | TikTok app credentials (sandbox keys for development) |
+| `TIKTOK_CLIENT_KEY` / `TIKTOK_CLIENT_SECRET` | TikTok app credentials (production app; sandbox keys only while testing) |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google Cloud OAuth client for YouTube |
 | `OAUTH_SERVER_PORT` | Backend port (default `8787`) |
+| `PUBLIC_MEDIA_BASE_URL` | Public HTTPS origin the platforms download media from (falls back to `APP_URL`) |
 | `RELATE_DATA_DIR` | Optional override for the media/data directory |
+| `APP_PASSWORD` | Optional password gate in front of the whole app (see [Security notes](#security-notes)) |
 
 Full registration walkthrough — including redirect URIs and tester roles — is in
 [docs/platform-setup.md](docs/platform-setup.md).
@@ -111,26 +116,34 @@ Full registration walkthrough — including redirect URIs and tester roles — i
 
 | Script | Description |
 | --- | --- |
-| `pnpm dev` | Vite dev server on `:3000` (proxies `/auth` and `/api` to the backend) |
+| `pnpm dev` | Vite dev server on `:3000` (proxies `/auth`, `/api` and `/gate` to the backend) |
 | `pnpm dev:server` | OAuth backend with auto-reload (`tsx watch server.ts`) |
 | `pnpm build` | Production build of the frontend |
 | `pnpm build:server` | Bundle the backend to `server.js` (esbuild, ESM) |
 | `pnpm start` | Run the bundled backend (`node server.js`) |
 | `pnpm preview` | Preview the production build |
 | `pnpm lint` | TypeScript type check (`tsc --noEmit`) |
-| `pnpm clean` | Remove `dist/` |
+| `pnpm test` | Backend route tests (`node --import tsx --test tests/*.test.ts`) |
+| `pnpm clean` | Remove `dist/` and `server.js` |
 
 ## Data locations
+
+The data directory follows the platform convention: `~/.local/share/RelateSocial`
+on Linux (XDG), `~/Library/Application Support/RelateSocial` on macOS and
+`%LOCALAPPDATA%\RelateSocial` on Windows. Set `RELATE_DATA_DIR` to override it.
 
 | What | Where |
 | --- | --- |
 | OAuth tokens | `.secrets/connections.json` (git-ignored, file mode 600) |
 | In-flight OAuth state | `.secrets/oauth-states.json` |
-| Media files | `%LOCALAPPDATA%\RelateSocial\media\YYYY-MM-DD\` (override with `RELATE_DATA_DIR`) |
-| Scanned folder list | `%LOCALAPPDATA%\RelateSocial\library-roots.json` |
-| Thumbnail cache | `%LOCALAPPDATA%\RelateSocial\thumbnails\` (safe to delete; regenerated on demand) |
-| Browser-playable video cache | `%LOCALAPPDATA%\RelateSocial\streams\` (created by ffmpeg when a clip needs remuxing; safe to delete) |
-| Scheduled posts | browser `localStorage` (`relate_social_scheduled_posts_v2`) |
+| Media files | `<data dir>/media/YYYY-MM-DD/` |
+| Imported device folders | `<data dir>/imports/<collection>/<path>` |
+| Scanned folder list | `<data dir>/library-roots.json` |
+| Thumbnail cache | `<data dir>/thumbnails/` (safe to delete; regenerated on demand) |
+| Browser-playable video cache | `<data dir>/streams/` (created by ffmpeg when a clip needs remuxing; safe to delete) |
+| Live schedule | `<data dir>/posts.json` |
+| Publish audit log | `<data dir>/logs/publish.jsonl` |
+| Browser mirror of the schedule | `localStorage` (`relate_social_scheduled_posts_v2`) |
 | Media fallback (without backend) | IndexedDB `RelateSocialMediaDB` |
 
 Media endpoints: `GET /api/storage/info`, `GET /api/storage/media/dates`,
@@ -150,13 +163,13 @@ deliver immediately instead of waiting for the scheduled time),
 `POST /api/posts/sync` (bulk import of browser-held posts),
 `POST /api/posts/:id/publish|unpublish|validate|reset-platform|refresh-links`,
 `GET /api/publish/log`, `GET /api/publish/readiness`.
-Status semantics to know (especially as an API client): only **Instagram and
-Threads** are sent by this build. A post whose targets are all other platforms
-is rejected outright when created with `publish: true` (400), and if it
-publishes anyway (scheduled or mixed targets), every platform records
-`skipped` and the overall status becomes **`failed` — meaning "all platforms
-skipped", not "a transient error"; retrying will not help.** Check
-`results[platform].status` to tell the two apart.
+Status semantics to know (especially as an API client): **Instagram, Threads and
+TikTok** are sent by this build. YouTube and Facebook pages are not — a post
+whose targets are all other platforms is rejected outright when created with
+`publish: true` (400), and if it publishes anyway (scheduled or mixed targets),
+every platform records `skipped` and the overall status becomes **`failed` —
+meaning "all platforms skipped", not "a transient error"; retrying will not
+help.** Check `results[platform].status` to tell the two apart.
 Full request/response shapes for every route: [`docs/openapi.yaml`](docs/openapi.yaml).
 
 Local folder endpoints: `GET|POST /api/library/roots`, `DELETE /api/library/roots/:id`,
@@ -171,7 +184,8 @@ auto-registered as a library root), `GET /api/imports` (collection summaries),
 `GET /api/imports/files` (flattened media list — merged into the **Stored** tab, because
 imported media is server-held data) and `DELETE /api/imports?collection=&path=` (one file).
 Access gate:
-`POST /gate/login`, `GET /api/gate/status` (both exempt from the gate itself). The same `thumbnail` / `video-thumbnail` / `stream` / `stream/status` set exists under `/api/storage/*`.
+`POST /gate/login`, `GET /api/gate/status` (both exempt from the gate itself, as is
+`GET /api/public-media/*` — platform servers fetch those without a session). The same `thumbnail` / `video-thumbnail` / `stream` / `stream/status` set exists under `/api/storage/*`.
 
 How the two library tabs divide work across devices: **Stored** lists everything the
 server physically holds — uploads in the date folders plus all imported collections —
@@ -182,18 +196,52 @@ server's private folders stay private and the phone's own files can only reach t
 library by being copied up.
 
 Clips that Chrome cannot decode are converted once and cached in
-`%LOCALAPPDATA%\RelateSocial\streams\`: HE-AAC / xHE-AAC audio is remuxed to AAC-LC (this is
+`<data dir>/streams/`: HE-AAC / xHE-AAC audio is remuxed to AAC-LC (this is
 what makes the player's volume control usable), and HEVC/other video is re-encoded to H.264.
 Conversion runs in the background — `GET .../stream` answers `202 converting` right away and
 `GET .../stream/status` reports progress, so the preview shows "Converting for playback · %"
 instead of timing out through the dev proxy or the tunnel. The backend logs which ffmpeg it
 picked at startup.
 
+## Publishing
+
+Three channels are delivered for real. The others are scheduled and recorded as
+`skipped`, never as a fake success.
+
+| Channel | How it is delivered | Needs a public URL? | Deletable afterwards? |
+| --- | --- | --- | --- |
+| Instagram | Container → wait for `FINISHED` → `media_publish` → permalink | Yes | Yes |
+| Threads | Container (text, image, video, carousel) → publish | Only for media posts | Yes, with the `threads_delete` scope |
+| TikTok (video) | `POST /v2/post/publish/video/init/` → chunked `PUT` of the file from disk (16 MB chunks) → poll `POST /v2/post/publish/status/fetch/` until `PUBLISH_COMPLETE` | **No** | **No** — the Content Posting API has no delete endpoint |
+| TikTok (photo) | `POST /v2/post/publish/content/init/` with `media_type: PHOTO`, `post_mode: DIRECT_POST`; TikTok pulls the images from the app's signed links | Yes | **No** |
+
+- A publish is only reported as `success` when the platform returned an id.
+  TikTok results carry the `publish_id`; the permalink is built from the
+  published post id.
+- TikTok limits enforced before sending: video title ≤ 2200 characters, photo
+  title ≤ 90, photo description ≤ 4000, JPEG and WebP only for photos, 1080p
+  maximum, 4 GB maximum, and the account's own
+  `max_video_post_duration_sec` (checked with the existing ffprobe path).
+- TikTok API errors are translated into plain sentences by the server — for
+  example `unaudited_client_can_only_post_to_private_accounts`,
+  `url_ownership_unverified` and `video_pull_failed`.
+- "Remove from platforms" deletes the Instagram and Threads copies and says
+  plainly that TikTok cannot be deleted through this app.
+- Until the TikTok app passes its Content Posting API audit, TikTok only lets
+  the app post to **private** accounts and the published posts stay private
+  (`unaudited_client_can_only_post_to_private_accounts`).
+
+Manage posts → **Check** runs every pre-flight check — media on shared storage,
+the public download URL, the account, the caption length — without sending
+anything. `GET /api/publish/readiness` reports the same verdict for the public
+address and the scheduler.
+
 ## Exposing the app over HTTPS
 
-Meta and TikTok require HTTPS redirect URIs. During development, a
+Meta and TikTok require HTTPS redirect URIs. This deployment publishes at
+`https://relate.internalc.my.id` through a named
 [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/)
-maps a stable subdomain to the local Vite server:
+(`relate-social`) that forwards to the local Vite server:
 
 ```bash
 cloudflared tunnel login
@@ -205,6 +253,15 @@ cloudflared tunnel run relate-social
 Then set `APP_URL="https://<your-subdomain>.<your-domain>"` and register
 `https://<your-subdomain>.<your-domain>/auth/<provider>/callback` in each provider's
 dashboard. Keep the backend, Vite and the tunnel running while testing.
+
+The tunnel is the durable part. It runs as a systemd **user** service
+(`relate-tunnel`) with `Linger=yes`, so it survives logout and reboot — see
+[docs/platform-setup.md §5](docs/platform-setup.md) for the unit file. The app
+itself (`pnpm dev` on port 3000) is **not** durable: if that process stops the
+tunnel stays up but points at nothing.
+
+The readiness probe checks `/api/gate/status` — a path the password gate always
+lets through — so `publicReachable` can become true while `APP_PASSWORD` is set.
 
 ## Keyboard shortcuts
 
@@ -236,9 +293,44 @@ The shortcut layer is idle while you are typing in a field or a dialog is open.
   laptops, phones, anything reaching the port) can use the app. Sessions last
   30 days; changing the password invalidates them. Over plain HTTP this deters
   casual access only — it is not protection over the internet.
+  Gate-exempt paths are `/gate/*`, `/api/gate/status` and `/api/public-media/*`;
+  the signed media links have to stay open because Meta and TikTok fetch them
+  without a session. Static files under `public/` are served by Vite and are
+  public — that is how the TikTok domain-verification file and the legal pages
+  stay reachable for auditors.
 - The frontend only ever sees masked tokens; all secret-bearing calls happen in `server.ts`.
 - OAuth `state` values are persisted server-side and consumed once.
 - Disconnect from the settings modal deletes the stored tokens on the backend.
+
+## Legal pages
+
+`public/terms-of-service.html` and `public/privacy-policy.html` are plain-language
+pages linked from the TikTok app listing. They state that data is stored
+locally, what goes to TikTok/Meta/Cloudflare, how the signed media links
+behave, that the app sets no analytics or tracking cookies, and that TikTok
+offers no way to delete a published post. There is no public email address —
+the contact line points back at the app and the operator of
+`relate.internalc.my.id`.
+
+## Demo video pipeline
+
+The TikTok audit demo is produced from the **real** UI, not a mock:
+
+- `video/capture/capture-demo.ts` drives the public site through the tunnel
+  with Puppeteer (system Chromium) and screenshots the actual application. It
+  generates the 1080×1920 demo clip with ffmpeg when the file is missing, and
+  it asserts that only TikTok is selected before it ever publishes. The default
+  run is a safe dry run; `DEMO_PUBLISH=1` performs a real publish.
+- `video/src/*` is a Remotion v4 composition (1920×1080, 30 fps) that renders
+  the captured screens with captions and an end card.
+
+```bash
+cd video && npx remotion render src/index.ts TikTokDemo out/tiktok-demo.mp4 \
+  --codec h264 --browser-executable=/usr/bin/chromium \
+  --public-dir=$PWD/public --public-path=
+```
+
+Output: `video/out/tiktok-demo.mp4`.
 
 ## Troubleshooting
 
@@ -249,6 +341,9 @@ The shortcut layer is idle while you are typing in a field or a dialog is open.
 | Threads `1349245` | The account must accept the Threads tester invite |
 | Instagram `Insufficient Developer Role` | Add the IG account as an Instagram tester and accept the invite |
 | TikTok `non_sandbox_target` | Add the account under Sandbox → Target users, use sandbox client keys |
+| TikTok `unaudited_client_can_only_post_to_private_accounts` | The app has not passed the Content Posting API audit yet — switch the TikTok account to private, then publish again |
+| TikTok `url_ownership_unverified` | The media domain is not registered under the TikTok app's **Products → URL Properties**; add `relate.internalc.my.id` and verify it (TikTok photos only — video uploads need no domain) |
+| TikTok "we couldn't find your verification signature" | The verification file was fetched with a trailing slash and Vite's SPA fallback answered with `index.html`; `vite.config.ts` normalises `/tiktok<token>.txt/` back to `.txt` |
 | `Invalid or expired OAuth state` | Restart the flow after backend reload |
 | Media not visible | Backend must be running; otherwise the app falls back to IndexedDB |
 | Thumbnails missing / full-size images in the grid | Run `pnpm install` (installs `sharp`) and restart the backend; check the thumbnail cache folder is writable |

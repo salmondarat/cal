@@ -11,20 +11,24 @@ lucide-react icons. No router, no state library, no date library, no UI kit.
 index.html
 └─ src/main.tsx (createRoot)
    └─ App.tsx                         shell + all top-level state
-      ├─ Header.tsx                   brand, storage/API status, CTAs
-      ├─ PlatformFilterBar.tsx        platform counts, format, search
+      ├─ Sidebar.tsx                  left rail: calendar/manager/library/bulk,
+      │                                outlet filters, API connections, disk usage
+      ├─ header                       range title, period counts, "New post"
+      ├─ CalendarToolbar.tsx          status tabs, platform counts, format, search
+      ├─ DateBar.tsx                  prev/Today/next, month-week-day switch
       ├─ main
-      │  └─ CalendarHeader.tsx        prev/Today/next, month-week-day switch
-      │     ├─ MonthView.tsx         7-column month grid
-      │     │  └─ PostCard.tsx       draggable post chip
-      │     ├─ WeekView.tsx          Monday-start week × 3 time bands
-      │     └─ DayView.tsx           hourly timeline 08:00–21:00
-      ├─ UnifiedComposerModal.tsx    create/edit post
-      ├─ DeviceSimulatorModal.tsx    post detail + publish simulation
-      │  └─ DeviceSimulator.tsx      phone frame + 5 channel chromes
-      ├─ BulkCampaignModal.tsx       batch → cadence series
-      ├─ ApiSettingsModal.tsx        OAuth connect/test/disconnect
-      ├─ MediaLibraryModal.tsx       library + upload + JSON manifest
+      │  ├─ MonthView.tsx             7-column month grid
+      │  │  └─ PostCard.tsx           draggable post chip
+      │  ├─ WeekView.tsx              Monday-start week × 3 time bands
+      │  └─ DayView.tsx               hourly timeline 08:00–21:00
+      ├─ UnifiedComposerModal.tsx     create/edit post + "Publish now"
+      ├─ DeviceSimulatorModal.tsx     post detail + publish
+      │  └─ DeviceSimulator.tsx       phone frame + 5 channel chromes
+      ├─ BulkCampaignModal.tsx        batch → cadence series
+      ├─ ApiSettingsModal.tsx         OAuth connect/test/disconnect
+      ├─ MediaLibraryModal.tsx        library + upload + JSON manifest + folder browser
+      ├─ PostManagerModal.tsx         delivery state, Check / Publish now / Remove from platforms
+      ├─ PostDetailModal.tsx          per-channel results + activity log
       └─ toast                       fixed bottom-right notification
 ```
 
@@ -39,17 +43,23 @@ State in `src/App.tsx`:
 
 | State | Type | Persistence |
 | --- | --- | --- |
-| `posts` | `ScheduledPost[]` | `localStorage['relate_social_scheduled_posts_v2']`, written on every change |
+| `posts` | `ScheduledPost[]` | The backend owns the live schedule (`posts.json`); localStorage `relate_social_scheduled_posts_v2` is a mirror, written on every change |
 | `storedMedia` | `MediaItem[]` | Loaded once from `getAllStoredMedia()`; not reloaded after |
+| `backendOnline` | `boolean \| null` | ephemeral; `null` until the first probe resolves |
+| `scheduler` | `SchedulerInfo \| null` | from `GET /api/posts` — tick, grace, max attempts, supported platforms |
+| `timezone` | `string` | the backend's zone, shown next to the date bar |
 | `currentDate` | `Date` | ephemeral |
 | `viewMode` | `'month' \| 'week' \| 'day'` | ephemeral |
-| `selectedPlatform` | `PlatformId \| 'all'` | ephemeral |
+| `statusTab` | `'all' \| 'scheduled' \| 'draft' \| 'attention'` | ephemeral |
+| `selectedPlatforms` | `Set<PlatformId>` | ephemeral |
 | `selectedFormat` | `MediaFormat \| 'all'` | ephemeral |
 | `searchQuery` | `string` | ephemeral |
 | modal flags | booleans | ephemeral |
 | `editingPost` | `ScheduledPost \| null` | ephemeral |
 | `quickAddDate`, `quickAddTime` | strings | ephemeral |
+| `detailPost` | `ManagedPost \| null` | ephemeral — the open post-detail card |
 | `activeSimulatorPost` | `ScheduledPost \| null` | ephemeral |
+| `gateLocked` | `boolean` | ephemeral — from `GET /api/gate/status` |
 | `toastMessage` | object | auto-clears after 4 s |
 
 Handlers:
@@ -58,37 +68,51 @@ Handlers:
 | --- | --- |
 | `handleMovePost` | Rewrites `scheduledDate` (+ optional time) of one post, toast |
 | `handleDropMediaFiles` | Validates each file, processes + saves media, creates a prefilled scheduled post (`instagram`, `tiktok`, `youtube`) |
-| `handleSavePost` | Upserts by `id`; toast differs for update vs create |
+| `handleSavePost` | Upserts locally, then `PUT /api/posts/:id`; falls back to "saved in this browser only" when the backend is offline |
 | `handleScheduleBulkPosts` | Prepends generated posts |
 | `handleDeletePost` | Removes post; closes simulator if it was open on it |
-| `handlePublishNow` | Sets `status:'published'` and adds canned metrics (`+124` likes, `+18` comments, `+29` shares, `+1450` views) — **no network call** |
+| `handlePublishNow` | **Real publish.** `PUT /api/posts/:id` → `POST /api/posts/:id/publish` → polls `GET /api/posts/:id` until the status settles. Reports success/partial/failure per platform and explains the error |
+| `handleUnpublish` | `POST /api/posts/:id/unpublish` — takes the published media back down (Instagram/Threads; TikTok says it cannot) |
+| `handleOpenDetail` | Opens the post-detail card and refreshes it from the server |
 | `handleQuickAdd` | Opens composer with a date/time |
 | `handleEditPost` | Opens composer with the existing post |
 | `handlePreviewPost` | Opens simulator |
 | `handlePrev` / `handleNext` | Move by month/week/day from `viewMode` |
-| `handleToday` | Sets date to **hardcoded 2026-10-21** (`src/App.tsx:277`) |
+| `handleToday` | Sets date to `new Date()` |
+
+On load, `App` asks the backend for the schedule first (`GET /api/posts`) and
+pushes any browser-only posts up with `POST /api/posts/sync` when the server
+has none. If the backend is unreachable, the browser copy is used and the app
+still loads — with a banner saying nothing will publish on time.
 
 Derived data:
 
 - `countsByPlatform` — one increment per platform per post.
 - `filteredPosts` — platform ∩ format ∩ case-insensitive search over `title`,
-  `baseCaption`, `baseHashtags`. Status is **not** filtered.
+  `baseCaption`, `baseHashtags`. Status is filtered by the **status tab**, not
+  by the search.
 - `totalStorageBytes` — sum of media sizes across the library, falling back to
   post media when the library is empty.
 
 ---
 
-## 3. Header and filter bar
+## 3. Sidebar, toolbar and date bar
 
-**Header** (`Header.tsx`) is a three-zone contract:
+**Sidebar** (`Sidebar.tsx`) is the left rail:
 
-1. Brand ("Relate Social / Multi-Platform Planner").
-2. Desktop-only nav: media storage (`x / 1.0 GB`), API Connections, scheduled
-   and published counts. Below `lg`, storage and API become icon buttons.
-3. Actions: Bulk Campaign, Device Preview, Schedule.
+1. Nav entries: Social calendar, Manage posts (with an "attention" count),
+   Media library, Device preview, Bulk campaign.
+2. An **Outlets** section — one button per platform with its icon and post
+   count, toggling the platform filter.
+3. **API connections** at the bottom, plus a "This week" card with the
+   scheduled/draft counts and the free space on disk.
 
-**PlatformFilterBar** shows "All Channels" plus per-platform counts, format pills
-(All / Images / Videos / Carousels) and a search field with clear button.
+**CalendarToolbar** (`CalendarToolbar.tsx`) shows the status tabs (All /
+Scheduled / Drafts / Attention) with their counts, the outlet filter chips,
+format pills and a search field.
+
+**DateBar** (`DateBar.tsx`) carries the date navigation, the month/week/day
+switch, and the backend's timezone.
 
 ---
 
@@ -96,10 +120,10 @@ Derived data:
 
 ### Month view
 
-- Sunday-start 7-column grid; pads leading days from the previous month and
-  trailing days to complete the final row.
-- Current-month date strings are built manually (`YYYY-MM-DD`); adjacent-month
-  cells use `toISOString()` (`MonthView.tsx:55,83`) — timezone-sensitive.
+- Monday-start 7-column grid (`Mon`…`Sun`); pads leading days from the
+  previous month and trailing days to complete the final row.
+- Date strings come from `localDateString()` (`src/utils/localDate.ts`), not
+  `toISOString()` — so a cell never shifts by a day because of the timezone.
 - Posts are grouped by exact `scheduledDate`.
 - `PostCard` becomes `compact` when a day has more than two posts.
 - Drop targets accept both a dragged post and OS files; a floating "Drop to
@@ -107,7 +131,7 @@ Derived data:
 
 ### Week view
 
-- Monday-start (`WeekView.tsx:30-33`).
+- Monday-start.
 - Three bands: Morning 08:00–12:00, Afternoon 12:00–17:00, Evening 17:00–22:00.
 - A post is shown in a band by its hour (hour < 12, 12–16, ≥ 17).
 - Dropping a **post** into a band rewrites the time to the band default
@@ -117,7 +141,7 @@ Derived data:
 ### Day view
 
 - Hours 08:00 through 21:00, one row each; posts matched by exact hour.
-- Dropping a post or files sets the time to `HH:00` (`DayView.tsx:67`).
+- Dropping a post or files sets the time to `HH:00`.
 - Empty rows expose a `+` quick-add.
 
 ### Drag payload
@@ -129,10 +153,13 @@ to avoid flicker.
 
 ### Post card
 
-Shows time, platform icon stack, first media thumbnail (video/carousel/image
-badge), title, one-line caption, first three hashtags, and hover actions
-Preview / Edit / Delete. Published posts get a check icon. The media badge is
-based on `post.format`, not the actual file type.
+Shows the time, a status badge (Draft / Scheduled / Publishing / Published /
+Partial / Failed), the title, one-line caption, the channel names with a
+platform dot stack, and a media-type icon that falls back to the first media
+item's MIME type when `post.format` is not decisive. A failed or partial post
+also shows the error headline from `explainError()`. Clicking the card opens the
+post-detail modal. The `compact` variant (many posts in one day) shows only
+the time and the title.
 
 ---
 
@@ -150,10 +177,10 @@ Default new post: `instagram`, `tiktok`, `youtube`; format `image`; hashtags
 Sections:
 
 1. **Target channels** — 2×5 grid; at least one platform must remain selected.
-2. **Media ingestion** — click/drag files, validate ≤ 1 GB, simulated progress
-   (20 → 90 via timer, then 100 and a 300 ms pause), `processFileToMediaItem`,
-   `saveMediaItemToStorage`; auto-format: >1 item → `carousel`, one video →
-   `video`, otherwise `image`. Also a picker for existing library items.
+2. **Media ingestion** — click/drag files, validate ≤ 1 GB, real upload
+   progress, `processFileToMediaItem`, `saveMediaItemToStorage`; auto-format:
+   >1 item → `carousel`, one video → `video`, otherwise `image`. Also a picker
+   for existing library items.
 3. **Title, date, time.**
 4. **Base caption + hashtags** — Enter adds a tag, dedupe, suggestion chips.
 5. **Per-platform overrides** — tab per selected platform:
@@ -165,12 +192,15 @@ Sections:
    Overrides are created lazily by `updatePlatformOverride` and initialized from
    the base values *at first edit*; later base changes do not propagate.
 
-Footer: Cancel / Save Draft / Schedule Across Channels. "Device Preview" (header)
-builds the post and opens the simulator without saving.
+Footer: Cancel / Save Draft / Schedule Across Channels, plus **Publish now**,
+which saves and starts a real publish (it needs the backend to be online).
+"Device Preview" builds the post and opens the simulator without saving.
 
-Validation is minimal: empty caption/media are allowed; character limits are
-displayed but not enforced. New posts receive random starter metrics
-(`likes 120–920`, `comments 10–70`, `shares 5–45`) (`UnifiedComposerModal.tsx:264-268`).
+Validation is **enforced** at save and publish time via `blockingIssues`: a
+complete date and time, media attached (unless the only channel is a Threads
+Text Thread), no browser-only media (a file that never reached shared storage
+cannot be sent), the per-channel caption limit, and format matching the
+attached files. The first blocking issue is shown under the form.
 
 ---
 
@@ -201,20 +231,42 @@ disabled until at least one media item exists.
 
 `MediaLibraryModal.tsx`:
 
-- Quota gauge: sum of item sizes vs 1 GB. The pool is **display-only**; only
-  per-file 1 GB is enforced by the server.
+- Storage line: "Media on this machine" plus the free space reported by
+  `fs.statfs` on the data directory. There is no 1 GB pool — only the per-file
+  1 GB limit is enforced by the server.
+- Two tabs: **Stored** (everything the server holds — uploads in the date
+  folders plus imported collections) and **Local Folders** (folders indexed on
+  the accessing device, browsed in place without copying).
 - Upload multiple files → process + persist; prepend to the library.
 - Delete one item (storage only; posts keep referencing it).
 - Clear all with `window.confirm` → deletes every date-folder file (server mode)
   or clears IndexedDB.
 - Export metadata manifest as JSON (`data:` URL download).
-- Import a JSON array; every item is re-saved, then prepended (no dedupe).
+- Import a JSON array; every item is validated, dead `blob:` URLs are skipped
+  and duplicates are dropped by id.
 - Filter All / Videos / Images and search by filename.
-- "Schedule Post" calls `onSelectMediaForPost(item)` and closes.
+- "Schedule Post" calls `onSelectMediaForPost(item)` and closes; the composer
+  then seeds itself with that item.
 
-Known mismatch: `App`'s `onSelectMediaForPost` ignores the item and opens a blank
-composer for today at 10:00 (`src/App.tsx:466-472`). The chosen media is not
-attached.
+---
+
+## 8. Post manager
+
+`PostManagerModal.tsx` is where delivery is visible. For each post it shows
+the status, the scheduled time, and the per-platform result, plus:
+
+- **Check** — runs `POST /api/posts/:id/validate` (media on shared storage, the
+  public download URL, the account, the caption length) and lists the results.
+  Nothing is sent.
+- **Publish now** / **Retry** — starts a real publish and polls until it
+  settles.
+- **Remove from platforms** — deletes the published copies. Instagram and
+  Threads can be removed; for TikTok the API has no delete endpoint and the
+  app says so.
+
+`PostDetailModal.tsx` shows one post in depth: the per-channel result
+(`success` / `failed` / `skipped`), the full error text, and the activity trail
+from `GET /api/publish/log`.
 
 ---
 
@@ -254,7 +306,7 @@ save callback, so nothing is persisted client-side.
 ## 9. Device simulator
 
 `DeviceSimulatorModal` splits the view: left = post metadata, target channels,
-media list, publish simulation; right = phone mockup.
+media list, publish; right = phone mockup.
 
 `DeviceSimulator` renders an iPhone-16-Pro-style frame with a dynamic island,
 status bar and five chromes:
@@ -271,8 +323,9 @@ status bar and five chromes:
 
 It resolves content per platform: override caption/hashtags/format/time, falling
 back to base values. Video playback and mute toggle are local; like counts are
-local UI state. Publishing calls `onPublishNow`, which is the simulated mutation
-described in §2.
+local UI state. Publishing calls `onPublishNow` — the **real** backend publish
+described in §2 — and then reports which channels accepted it, or explains the
+failure with the steps from `explainError()`.
 
 Simulator quirk: both the modal and the inner simulator initialize the selected
 platform once from the post prop. Because they stay mounted while closed, opening
@@ -323,5 +376,9 @@ connected account.
 - Modal-local state stays inside the modal; only posts, library, filters, date,
   view mode and active post are lifted to `App`.
 - Toast messages are the primary feedback mechanism; there is no alert library.
-- Dates are strings `YYYY-MM-DD`; times are `HH:mm`.
-- No tests, no Storybook, no ESLint config; `npm run lint` is only `tsc`.
+- Dates are strings `YYYY-MM-DD` (always built with `localDateString()`);
+  times are `HH:mm`.
+- The frontend never talks to a platform directly — every publish goes through
+  the backend.
+- No frontend test harness and no Storybook; `pnpm lint` is only `tsc`. The
+  backend route tests live in `tests/` and run with `pnpm test`.

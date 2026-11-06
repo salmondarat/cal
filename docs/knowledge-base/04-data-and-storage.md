@@ -12,8 +12,9 @@ All types live in `src/types/index.ts`.
 
 ```ts
 type PlatformId = 'instagram' | 'facebook' | 'threads' | 'tiktok' | 'youtube';
-type MediaFormat = 'image' | 'video' | 'carousel';
-type PostStatus = 'draft' | 'scheduled' | 'published';
+type MediaFormat = 'image' | 'video' | 'carousel' | 'text';
+type PostStatus = 'draft' | 'scheduled' | 'publishing' | 'published' | 'partial' | 'failed';
+type PlatformPublishStatus = 'success' | 'failed' | 'skipped';
 type CalendarViewMode = 'month' | 'week' | 'day';
 ```
 
@@ -64,18 +65,31 @@ type CalendarViewMode = 'month' | 'week' | 'day';
   baseCaption: string;
   baseHashtags: string[];
   platformOverrides: Partial<Record<PlatformId, PlatformCustomization>>;
+  platformAccounts?: Partial<Record<PlatformId, string>>;  // e.g. Instagram Login user id
   status: PostStatus;
   createdAt: string;                // ISO
-  metrics?: { likes; comments; shares; views? };
+  publishAt?: string;               // absolute ISO instant, derived by the backend
+  timezone?: string;                // the backend's zone, used to compute publishAt
+  results?: Partial<Record<PlatformId, PlatformPublishResult>>;
+  attempts?: number;
+  nextTryAt?: string;
+  lastError?: string;
+  publishedAt?: string;
+  deletedAt?: string;               // removed from the platforms, still listed
 }
 ```
 
 Status semantics:
 
-- `draft` and `scheduled` are treated identically by the calendar and filters.
-- The header counts only `scheduled` and `published`.
-- `published` is only reachable through the simulated publish action.
-- No process transitions posts automatically.
+- `draft` and `scheduled` are planned; `publishing` is a running delivery job;
+  `published` means every platform reported `success`; `partial` means some
+  channels succeeded and others failed; `failed` means nothing was sent
+  successfully (which includes the "all platforms skipped" case).
+- The **backend** transitions a post through these states — the scheduler and
+  the publish job live in `server.ts`. The browser mirrors them.
+- `results[platform].status` is the ground truth: `success` (the provider
+  accepted it and returned an id), `failed` (it tried and the provider said no),
+  or `skipped` (this build does not send to that platform).
 
 ### Other types
 
@@ -93,19 +107,25 @@ Status semantics:
 
 | Data | Primary store | Fallback | Survives reload | Survives backend restart | Shared across browsers |
 | --- | --- | --- | --- | --- | --- |
-| Scheduled posts | `localStorage` | — | Yes | Yes | No |
+| Scheduled posts + delivery state | `<DATA_DIR>/posts.json` | browser `localStorage` mirror | Yes | Yes | Yes (same backend) |
 | Media (backend up) | Disk date folders | — | Yes | Yes | Yes |
 | Media (backend down) | IndexedDB | localStorage metadata only | Yes* | — | No |
 | OAuth tokens | `.secrets/connections.json` | — | Yes | Yes | Only through the same backend |
 | In-flight OAuth state | `.secrets/oauth-states.json` | — | Yes | Yes | — |
+| Publish audit log | `<DATA_DIR>/logs/publish.jsonl` | — | Yes | Yes | — |
 
 \* Metadata survives, but see the Blob URL caveat in §6.
+
+The browser is a **mirror** of the schedule, not the source of truth. On load it
+asks `GET /api/posts`; if the backend has no posts but the browser has some,
+they are pushed up with `POST /api/posts/sync`. The backend wins when both
+exist.
 
 ### localStorage keys
 
 | Key | Content | Written by |
 | --- | --- | --- |
-| `relate_social_scheduled_posts_v2` | `ScheduledPost[]` | `App.tsx:24-46`, on every `posts` change |
+| `relate_social_scheduled_posts_v2` | `ScheduledPost[]` | `App.tsx`, on every `posts` change |
 | `relate_media_metadata_list` | `MediaItem[]` (no binary data) | last-resort media fallback |
 
 Writes are wrapped in `try/catch`, but only `console.warn`/`console.error`; there
@@ -118,17 +138,20 @@ only versioning; old keys are not read.
 - Object store: `media_assets`, keyPath `id`, no indexes.
 - Rows are `MediaItem` values with `fileRef` removed.
 - Used only when `/api/storage/info` is unreachable.
-- `serverMode` in `mediaStorage.ts` caches the availability probe for the page
-  lifetime; a later-started backend is not detected until reload.
+- `serverMode` in `mediaStorage.ts` caches the availability probe: a successful
+  probe is sticky for the page lifetime, a failed one is retried after 10 s, so
+  a backend started later is picked up without a reload.
 
 ### Backend secrets
 
 | File | Shape | Notes |
 | --- | --- | --- |
-| `.secrets/connections.json` | `{ meta?, instagram?, threads?, tiktok?, youtube?: StoredConnection }` | plaintext; mode 0600 on write |
+| `.secrets/connections.json` | `{ meta?, instagram?, threads?, tiktok?, youtube?: StoredConnection }` plus `instagramAccounts` and `activeInstagramId` | plaintext; mode 0600 on write |
 | `.secrets/oauth-states.json` | `{ [state]: { platform, codeVerifier?, redirectUri } }` | in-flight flows only |
+| `.secrets/session.key` | 32 random bytes, hex | signing key for the gate session cookie |
+| `.secrets/media-signing.key` | 32 random bytes, hex | HMAC key for the signed public-media links |
 
-Both are git-ignored (`.gitignore` lists `.secrets/`). See
+All are git-ignored (`.gitignore` lists `.secrets/`). See
 [02-backend-oauth.md](./02-backend-oauth.md) §2 for `StoredConnection`.
 
 ---
@@ -143,11 +166,20 @@ Both are git-ignored (`.gitignore` lists `.secrets/`). See
       launch-teaser-1.mp4     ← collision suffix
     2026-10-23/
       hero.png
+  imports/
+    <collection>/…            ← files imported from another device
+  thumbnails/                 ← cached WebP thumbnails
+  streams/                    ← cached browser-playable copies
+  library-roots.json          ← indexed folders
+  posts.json                  ← the live schedule
+  logs/publish.jsonl          ← publish audit trail
 ```
 
-- `DATA_DIR` = `RELATE_DATA_DIR` (resolved against the backend's cwd) or
-  `%LOCALAPPDATA%\RelateSocial`; when `LOCALAPPDATA` is absent the code uses
-  `~/AppData/Local/RelateSocial` (this path is used on macOS/Linux too).
+- `DATA_DIR` = `RELATE_DATA_DIR` (resolved against the backend's cwd) or the
+  per-OS default: `~/.local/share/RelateSocial` on Linux (XDG),
+  `~/Library/Application Support/RelateSocial` on macOS,
+  `%LOCALAPPDATA%\RelateSocial` on Windows. An older
+  `~/AppData/Local/RelateSocial` tree was migrated and left as a symlink.
 - Only folders matching `^\d{4}-\d{2}-\d{2}$` are visible to the API. Other
   folders are ignored, never deleted.
 - Allowed extensions: `.jpg .jpeg .png .webp .gif .mp4 .webm .mov`.
@@ -167,8 +199,8 @@ Both are git-ignored (`.gitignore` lists `.secrets/`). See
 
 ```json
 {
-  "dataDir": "C:\\Users\\…\\AppData\\Local\\RelateSocial",
-  "mediaDir": "C:\\Users\\…\\AppData\\Local\\RelateSocial\\media",
+  "dataDir": "/home/operator/.local/share/RelateSocial",
+  "mediaDir": "/home/operator/.local/share/RelateSocial/media",
   "exists": true,
   "dateFolders": 3,
   "totalFiles": 12,
@@ -178,6 +210,8 @@ Both are git-ignored (`.gitignore` lists `.secrets/`). See
   "diskTotalBytes": 999468475000
 }
 ```
+
+`dataDir` is the absolute path of the data directory (Windows: `C:\Users\…\AppData\Local\RelateSocial`).
 
 ### `GET /api/storage/media/dates`
 
@@ -273,11 +307,10 @@ memory, so a 1 GB upload costs ~1 GB of backend RAM.
 | Function | Behaviour |
 | --- | --- |
 | `getMediaStorageInfo` | 2 s-timeout probe of `/api/storage/info` |
-| `saveMediaItemToStorage(item, date?)` | server upload → IndexedDB → localStorage metadata |
+| `saveMediaItemToStorage(item, date?)` | server upload → IndexedDB → localStorage metadata; **resolves with the item the caller should keep** |
 | `getAllStoredMedia()` | server scan (date folders **plus** `GET /api/imports/files`) → IndexedDB → localStorage |
-| `deleteStoredMediaItem(id)` | server delete when id contains `/`, else IndexedDB |
+| `deleteStoredMediaItem(id)` | server delete when id contains `/` (or `import:`), else IndexedDB |
 | `clearAllStoredMedia()` | delete every server file, or clear IndexedDB |
-| `fileToBase64(file)` | exported helper, currently unused |
 | `exportMediaManifestJSON(media)` | downloads a JSON manifest via a `data:` URL |
 
 Server upload path:
@@ -287,36 +320,37 @@ Server upload path:
   MIME type.
 - Remote `http(s)` URLs are **not** copied; they stay as remote references.
 
-Important: `saveMediaItemToStorage` returns `void` and **does not replace the
-caller's item** with the server representation.
+`saveMediaItemToStorage` resolves with the **server** item in backend mode
+(`id: "<date>/<name>"`, `serverManaged: true`, `folderDate` set, and the stable
+`/api/storage/media/file?…` URL). Callers store that returned item, so a new
+upload never keeps its temporary Blob URL.
 
 ---
 
-## 6. URL lifecycle — the key caveat
+## 6. URL lifecycle — the caveat and its repair
 
 1. User drops `video.mp4`.
 2. `processFileToMediaItem` produces `url = blob:http://localhost:3000/<uuid>`.
-3. `saveMediaItemToStorage` uploads the bytes to disk, but the item in memory
-   still has the Blob URL and `serverManaged` is unset.
-4. The composer saves that item inside the `ScheduledPost`, which `App` writes to
-   localStorage.
-5. On reload:
-   - the media **library** is rebuilt from the server and has valid
-     `/api/storage/media/file?…` URLs;
-   - the **posts** still contain the old `blob:` URL, which the browser has
-     discarded.
+3. `saveMediaItemToStorage` uploads the bytes to disk and resolves with the
+   **server item** (stable URL, `serverManaged: true`).
+4. The composer stores that returned item inside the `ScheduledPost`.
 
-Result: thumbnails and simulator media in pre-existing posts can be broken after
-a reload even though the bytes are safely on disk. The same applies to the
-IndexedDB fallback (it stores Blob URL strings, not files).
+Result: a post saved through the current code carries a valid server URL and
+survives a reload.
 
-Media selected from the library picker (server-managed items) does not have this
+The residual gap is **media uploaded while the backend was down**: the
+IndexedDB fallback stores Blob URL strings, not files, so such a post still
+references a dead `blob:` URL and cannot be published (the composer blocks it
+with "live only in this browser"). A load-time migration in `App.tsx` repairs
+what it can — it matches each `blob:` media item against the library by
+name + size and repoints it at the server URL. Files that were never uploaded
+stay broken until they are re-uploaded.
+
+Media selected from the library picker (server-managed items) never has this
 problem because those items already carry a stable server URL.
 
-Fix direction: have the upload helper return the server item, replace the
-media-list entry before building/saving the post, and add a migration that maps
-`serverManaged` items by `folderDate/name`. See
-[06-known-gaps-and-recipes.md](./06-known-gaps-and-recipes.md).
+See [06-known-gaps-and-recipes.md](./06-known-gaps-and-recipes.md) for the
+remaining recipe.
 
 ---
 
@@ -326,8 +360,10 @@ media-list entry before building/saving the post, and add a migration that maps
 | --- | --- | --- |
 | Per-file media size | 1 GB | client validation + server raw limit |
 | Total backend media | unbounded | — |
-| UI storage gauge | 1 GB | display only |
-| JSON body (non-media) | Express default 100 KB | `express.json()` |
+| UI storage gauge | disk usage, not a quota | display only |
+| JSON body (non-media) | 4 MB | `express.json({ limit: '4mb' })` |
+| TikTok photo title / description | 90 / 4000 characters | server, before sending |
+| TikTok video title | 2200 characters | server caption limit |
 | localStorage | browser-specific (~5 MB) | not handled beyond `console.warn` |
 | Library manifest import | unbounded | can import `data:` URLs and bloat localStorage |
 | Platforms per post | ≥ 1 (UI), no upper bound | composer |
