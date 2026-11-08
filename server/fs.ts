@@ -4,16 +4,10 @@ import path from 'node:path';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import express from 'express';
-import { DATA_DIR, MEDIA_DIR, MEDIA_MIME } from './config.ts';
 import { logDetail } from './logger.ts';
-import {
-  streamFileWithRange, serveThumbnail, isThumbnailableImage,
-  serveVideoThumbnail, servePlayable, sendPlayableStatus,
-} from './media.ts';
 import { resolveInRoot } from './library.ts';
-import type { LibraryRoot } from './library.ts';
 import { isLocalRequest } from './request.ts';
-import { expandUserPath, normalizePath, isPathInside, isInsideRoot } from './paths.ts';
+import { expandUserPath, isPathInside, isInsideRoot } from './paths.ts';
 import type { BrowseRoot } from './paths.ts';
 
 const execFileAsync = promisify(execFile);

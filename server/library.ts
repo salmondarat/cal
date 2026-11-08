@@ -2,10 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import express from 'express';
-import { DATA_DIR, MEDIA_DIR, MEDIA_MIME, MAX_MEDIA_BYTES } from './config.ts';
-import { logDetail } from './logger.ts';
+import { DATA_DIR, MEDIA_MIME, MAX_MEDIA_BYTES } from './config.ts';
 import {
-  safeFileName, safeFolder, resolveInMediaDir, streamFileWithRange,
+  safeFileName, streamFileWithRange,
   THUMB_WIDTH, isThumbnailableImage, serveThumbnail,
   serveVideoThumbnail, servePlayable, sendPlayableStatus,
 } from './media.ts';

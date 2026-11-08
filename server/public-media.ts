@@ -2,11 +2,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import express from 'express';
-import { APP_BASE, STORE_DIR, DATA_DIR, MEDIA_DIR, MEDIA_MIME } from './config.ts';
-import { logDetail, logPublish } from './logger.ts';
+import { APP_BASE, STORE_DIR, MEDIA_MIME } from './config.ts';
+import { logPublish } from './logger.ts';
 import { safeFileName, safeFolder, resolveInMediaDir, streamFileWithRange } from './media.ts';
 import { rootById, resolveInRoot, libraryMime } from './library.ts';
-import type { PlatformKey, MediaRef, ServerPost } from './posts.ts';
+import type { MediaRef, ServerPost } from './posts.ts';
 
 const MEDIA_SIGNING_FILE = path.join(STORE_DIR, 'media-signing.key');
 const PUBLIC_MEDIA_TTL_MS = 6 * 60 * 60 * 1000;

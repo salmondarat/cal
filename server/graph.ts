@@ -3,7 +3,7 @@ import { loadStore, saveStore } from './store.ts';
 import { logDetail, logPublish } from './logger.ts';
 import { freshAccessToken, needsRefresh } from './oauth.ts';
 import type { StoredConnection } from './store.ts';
-import { postMediaRefs, publicUrlForRef, readyPublicUrls } from './public-media.ts';
+import { postMediaRefs, readyPublicUrls } from './public-media.ts';
 import { sleep } from './posts.ts';
 import { PLATFORM_CHAR_LIMITS, PLATFORM_NAMES } from './posts.ts';
 import type { PlatformKey, PlatformResult, ServerPost } from './posts.ts';

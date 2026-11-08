@@ -7,7 +7,7 @@ import { loadStore } from './store.ts';
 import { freshAccessToken } from './oauth.ts';
 import { buildCaption } from './graph.ts';
 import { probeMediaStreams } from './media.ts';
-import { PLATFORM_CHAR_LIMITS, sleep } from './posts.ts';
+import { sleep } from './posts.ts';
 
 // ---------- TikTok publishing ----------
 
