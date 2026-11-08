@@ -28,3 +28,6 @@ video/assets/
 video/out/
 video/public/shots/
 video/shots/
+
+# Backend bundle produced by `pnpm build:server` (never commit build output)
+server.js

@@ -126,6 +126,35 @@ Full registration walkthrough — including redirect URIs and tester roles — i
 | `pnpm test` | Backend route tests (`node --import tsx --test tests/*.test.ts`) |
 | `pnpm clean` | Remove `dist/` and `server.js` |
 
+`server.js` is a build artifact: `pnpm build:server` generates it, it is
+git-ignored, and production runs it with `pnpm start`. Edit `server.ts` and the
+`server/` modules, never the bundle.
+
+## Backend layout
+
+`server.ts` is the entry point: express setup, middleware order, router mounts
+and the listen block. The rest lives under `server/`:
+
+| Module | Responsibility |
+| --- | --- |
+| `config.ts` | Environment, app credentials and data paths |
+| `store.ts` | `connections.json` and in-flight OAuth state |
+| `logger.ts` | `logDetail` and the publish audit log |
+| `gate.ts` | LAN password gate and its endpoints |
+| `oauth.ts` | Meta, TikTok, Google, Threads and Instagram sign-in flows plus token refresh |
+| `media.ts` | Date-folder storage, sharp thumbnails, ffmpeg remux and range streaming |
+| `library.ts` | Library roots, device imports and library read routes |
+| `fs.ts` | Folder browsing, native picker backends and the pick-folder route |
+| `paths.ts` | Path containment helpers |
+| `request.ts` | Loopback-origin check |
+| `posts.ts` | Post shape, platform keys and the posts store |
+| `public-media.ts` | Signed public media URLs and media resolution |
+| `graph.ts` | Caption assembly and the Instagram/Threads publishers |
+| `tiktok.ts` | TikTok publisher and error mapping |
+| `publisher.ts` | Publish orchestration, retries and the scheduler |
+| `posts-api.ts` | `/api/posts` and `/api/publish` routes |
+| `api.ts` | Health, connections, verify and disconnect routes |
+
 ## Data locations
 
 The data directory follows the platform convention: `~/.local/share/RelateSocial`
