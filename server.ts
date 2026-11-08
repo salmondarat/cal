@@ -8,92 +8,37 @@ import { promisify } from 'node:util';
 import express from 'express';
 import 'dotenv/config';
 
-const PORT = Number(process.env.OAUTH_SERVER_PORT || 8787);
-const APP_BASE = process.env.APP_URL || 'http://localhost:3000';
-const GRAPH_VERSION = process.env.META_GRAPH_VERSION || 'v26.0';
-
-const META_APP_ID = process.env.META_APP_ID || '';
-const META_APP_SECRET = process.env.META_APP_SECRET || '';
-const TIKTOK_CLIENT_KEY = process.env.TIKTOK_CLIENT_KEY || '';
-const TIKTOK_CLIENT_SECRET = process.env.TIKTOK_CLIENT_SECRET || '';
-const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '';
-const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || '';
-// Threads usually needs its OWN Meta app (use cases can't be combined in the new dashboard).
-// Falls back to the main Meta app when THREADS_APP_ID/SECRET are not set.
-const THREADS_APP_ID = process.env.THREADS_APP_ID || META_APP_ID;
-const THREADS_APP_SECRET = process.env.THREADS_APP_SECRET || META_APP_SECRET;
-// Instagram API with Instagram Login (works without access to a personal FB account).
-const IG_APP_ID = process.env.IG_APP_ID || THREADS_APP_ID;
-const IG_APP_SECRET = process.env.IG_APP_SECRET || THREADS_APP_SECRET;
-
-const STORE_DIR = path.resolve('.secrets');
-const STORE_FILE = path.join(STORE_DIR, 'connections.json');
-
-interface StoredConnection {
-  accessToken: string;
-  tokenType: string;
-  expiresAt?: number;
-  accountIds: string[];
-  accountNames: string[];
-  scopes: string[];
-  connectedAt: string;
-  refreshToken?: string;
-  metaPages?: { id: string; name: string; accessToken: string; instagramId?: string; instagramUsername?: string }[];
-}
-
-interface Store extends Partial<Record<'meta' | 'tiktok' | 'youtube' | 'threads' | 'instagram', StoredConnection>> {
-  instagramAccounts?: Record<string, StoredConnection>;
-  activeInstagramId?: string;
-}
-
-function loadStore(): Store {
-  let store: Store = {};
-  try {
-    store = JSON.parse(fs.readFileSync(STORE_FILE, 'utf8'));
-  } catch {}
-  // Migrate the legacy single Instagram slot into the multi-account map.
-  if (store.instagram) {
-    const legacy = store.instagram;
-    const key = legacy.accountIds[0];
-    store.instagramAccounts = { ...(store.instagramAccounts || {}), [key]: legacy };
-    store.activeInstagramId = store.activeInstagramId || key;
-  }
-  return store;
-}
-
-function saveStore(store: Store) {
-  fs.mkdirSync(STORE_DIR, { recursive: true });
-  fs.writeFileSync(STORE_FILE, JSON.stringify(store, null, 2), { mode: 0o600 });
-}
-
-const pendingStates = new Map<string, { platform: string; codeVerifier?: string; redirectUri: string }>();
-
-// Persist in-flight OAuth states so `tsx watch` restarts don't kill a running flow.
-const STATE_FILE = path.join(STORE_DIR, 'oauth-states.json');
-function persistStates() {
-  fs.mkdirSync(STORE_DIR, { recursive: true });
-  fs.writeFileSync(STATE_FILE, JSON.stringify(Object.fromEntries(pendingStates)));
-}
-function rememberState(state: string, entry: { platform: string; codeVerifier?: string; redirectUri: string }) {
-  pendingStates.set(state, entry);
-  persistStates();
-}
-function consumeState(state: string | undefined) {
-  const pending = state ? pendingStates.get(state) : undefined;
-  if (pending) {
-    pendingStates.delete(state!);
-    persistStates();
-  }
-  return pending;
-}
-try {
-  for (const [k, v] of Object.entries(JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')))) pendingStates.set(k, v as any);
-} catch {}
-
-function maskToken(token: string): string {
-  if (token.length <= 12) return `${token.slice(0, 3)}...`;
-  return `${token.slice(0, 8)}...${token.slice(-4)}`;
-}
+import {
+  PORT,
+  APP_BASE,
+  GRAPH_VERSION,
+  META_APP_ID,
+  META_APP_SECRET,
+  TIKTOK_CLIENT_KEY,
+  TIKTOK_CLIENT_SECRET,
+  GOOGLE_CLIENT_ID,
+  GOOGLE_CLIENT_SECRET,
+  THREADS_APP_ID,
+  THREADS_APP_SECRET,
+  IG_APP_ID,
+  IG_APP_SECRET,
+  STORE_DIR,
+  STORE_FILE,
+  DATA_DIR,
+  MEDIA_DIR,
+  DATE_FOLDER_RE,
+  MAX_MEDIA_BYTES,
+  MEDIA_MIME,
+} from './server/config.ts';
+import {
+  loadStore,
+  saveStore,
+  rememberState,
+  consumeState,
+  maskToken,
+} from './server/store.ts';
+import type { StoredConnection, Store } from './server/store.ts';
+import { logDetail, logPublish, readPublishLog, LOG_FILE } from './server/logger.ts';
 
 const app = express();
 app.use(express.json({ limit: '4mb' }));
@@ -192,11 +137,6 @@ app.get('/gate/login', (_req, res) => {
 app.get('/api/gate/status', (req, res) => {
   res.json({ required: gateEnabled(), authenticated: !gateEnabled() || hasValidSession(req) });
 });
-
-function logDetail(scope: string, detail: unknown) {
-  const text = detail instanceof Error ? detail.message : typeof detail === 'string' ? detail : 'unknown error';
-  console.warn(`[relate-oauth] ${scope}: ${text}`);
-}
 
 function connectionFailure(platformName: string): string {
   return `${platformName} could not finish signing in. Please try again. If it keeps failing, disconnect the account and reconnect.`;
@@ -777,28 +717,6 @@ app.get('/auth/instagram/callback', async (req, res) => {
 // ---------- Universal media storage (date folders) ----------
 
 // Per-OS data location. The old expression fell back to AppData/Local on every
-// platform, which planted a Windows-style tree under $HOME on Linux.
-function defaultDataDir(): string {
-  if (process.platform === 'win32') return path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'RelateSocial');
-  if (process.platform === 'darwin') return path.join(os.homedir(), 'Library', 'Application Support', 'RelateSocial');
-  return path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'RelateSocial');
-}
-
-const DATA_DIR = process.env.RELATE_DATA_DIR ? path.resolve(process.env.RELATE_DATA_DIR) : defaultDataDir();
-const MEDIA_DIR = path.join(DATA_DIR, 'media');
-const DATE_FOLDER_RE = /^\d{4}-\d{2}-\d{2}$/;
-const MAX_MEDIA_BYTES = 1024 * 1024 * 1024; // 1GB, matches the app's per-file cap
-
-const MEDIA_MIME: Record<string, string> = {
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.png': 'image/png',
-  '.webp': 'image/webp',
-  '.gif': 'image/gif',
-  '.mp4': 'video/mp4',
-  '.webm': 'video/webm',
-  '.mov': 'video/quicktime',
-};
 
 // ---------- Thumbnails (sharp, cached on disk) ----------
 
@@ -3046,8 +2964,6 @@ interface ServerPost {
 }
 
 const POSTS_FILE = path.join(DATA_DIR, 'posts.json');
-const LOG_DIR = path.join(DATA_DIR, 'logs');
-const LOG_FILE = path.join(LOG_DIR, 'publish.jsonl');
 const MEDIA_SIGNING_FILE = path.join(STORE_DIR, 'media-signing.key');
 const PUBLIC_MEDIA_TTL_MS = 6 * 60 * 60 * 1000;
 const RETRY_BACKOFF_MS = [2 * 60_000, 10 * 60_000, 30 * 60_000];
@@ -3109,37 +3025,6 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-// ---------- Publishing: audit log ----------
-
-function logPublish(event: string, fields: Record<string, unknown> = {}) {
-  const line: Record<string, unknown> = { ts: new Date().toISOString(), event, ...fields };
-  try {
-    fs.mkdirSync(LOG_DIR, { recursive: true });
-    fs.appendFileSync(LOG_FILE, `${JSON.stringify(line)}\n`);
-  } catch (err) {
-    logDetail('publish log write failed', err);
-  }
-  const error = typeof line.error === 'string' ? ` — ${line.error}` : '';
-  console.log(`[relate-publish] ${line.ts} ${event} ${line.postId || '-'} ${line.platform || '-'}${error}`);
-}
-
-function readPublishLog(limit: number, postId?: string) {
-  let raw: string;
-  try {
-    raw = fs.readFileSync(LOG_FILE, 'utf8');
-  } catch {
-    return [];
-  }
-  const lines = raw.split('\n').filter(Boolean);
-  const out: any[] = [];
-  for (let i = lines.length - 1; i >= 0 && out.length < limit; i--) {
-    try {
-      const entry = JSON.parse(lines[i]);
-      if (!postId || entry.postId === postId) out.push(entry);
-    } catch {}
-  }
-  return out;
-}
 
 // ---------- Publishing: public media URLs ----------
 
