@@ -597,3 +597,83 @@ router.get('/auth/instagram/callback', async (req, res) => {
     res.send(callbackHtml('Instagram', false, connectionFailure('Instagram')));
   }
 });
+
+// ---------- Token refresh ----------
+
+export function needsRefresh(conn: StoredConnection): boolean {
+  return Boolean(conn.expiresAt && conn.expiresAt - Date.now() < 5 * 60 * 1000);
+}
+
+export async function freshAccessToken(storeKey: 'tiktok' | 'youtube' | 'threads' | 'instagram'): Promise<string> {
+  const store = loadStore();
+  const conn = store[storeKey];
+  if (!conn) throw new Error('This account is not connected yet. Connect it first.');
+  if (!needsRefresh(conn)) return conn.accessToken;
+
+  let next: any;
+  if (storeKey === 'tiktok') {
+    if (!conn.refreshToken) throw new Error('Your TikTok session has expired. Reconnect TikTok to continue.');
+    const res = await fetch('https://open.tiktokapis.com/v2/oauth/token/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_key: TIKTOK_CLIENT_KEY,
+        client_secret: TIKTOK_CLIENT_SECRET,
+        grant_type: 'refresh_token',
+        refresh_token: conn.refreshToken,
+      }),
+    });
+    next = await res.json();
+    if (next.error || !next.access_token) {
+      logDetail('TikTok token refresh failed', next.error_description || next.error);
+      throw new Error('We could not renew your TikTok session. Reconnect TikTok to continue.');
+    }
+  } else if (storeKey === 'youtube') {
+    if (!conn.refreshToken) throw new Error('Your Google session has expired. Reconnect YouTube to continue.');
+    const res = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: GOOGLE_CLIENT_ID,
+        client_secret: GOOGLE_CLIENT_SECRET,
+        grant_type: 'refresh_token',
+        refresh_token: conn.refreshToken,
+      }),
+    });
+    next = await res.json();
+    if (next.error || !next.access_token) {
+      logDetail('Google token refresh failed', `${next.error}: ${next.error_description || ''}`);
+      throw new Error('We could not renew your Google session. Reconnect YouTube to continue.');
+    }
+  } else if (storeKey === 'instagram') {
+    const res = await fetch(
+      `https://graph.instagram.com/access_token?grant_type=ig_refresh_token&access_token=${encodeURIComponent(conn.accessToken)}`,
+    );
+    next = await res.json();
+    if (next.error_message || next.error) {
+      logDetail('Instagram token refresh failed', next.error_message || next.error?.message);
+      throw new Error('We could not renew your Instagram session. Reconnect Instagram to continue.');
+    }
+  } else {
+    const res = await fetch(
+      `https://graph.threads.net/refresh_access_token?grant_type=th_refresh_token&access_token=${encodeURIComponent(conn.accessToken)}`,
+    );
+    next = await res.json();
+    if (next.error) {
+      logDetail('Threads token refresh failed', next.error.message);
+      throw new Error('We could not renew your Threads session. Reconnect Threads to continue.');
+    }
+  }
+
+  conn.accessToken = next.access_token;
+  if (next.refresh_token) conn.refreshToken = next.refresh_token;
+  conn.expiresAt = Date.now() + (next.expires_in ? next.expires_in * 1000 : 3600 * 1000);
+  const s2 = loadStore();
+  s2[storeKey] = conn;
+  if (storeKey === 'instagram') {
+    s2.instagramAccounts = { ...(s2.instagramAccounts || {}), [conn.accountIds[0]]: conn };
+  }
+  saveStore(s2);
+  return conn.accessToken;
+}
+
