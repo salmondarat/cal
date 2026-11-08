@@ -23,6 +23,7 @@ export const IG_APP_SECRET = process.env.IG_APP_SECRET || THREADS_APP_SECRET;
 export const STORE_DIR = path.resolve('.secrets');
 export const STORE_FILE = path.join(STORE_DIR, 'connections.json');
 
+// Per-OS data location. The old expression fell back to AppData/Local on every
 // platform, which planted a Windows-style tree under $HOME on Linux.
 export function defaultDataDir(): string {
   if (process.platform === 'win32') return path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'RelateSocial');
