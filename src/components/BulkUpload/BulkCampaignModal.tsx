@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useEscapeClose } from '../../utils/useEscapeClose';
 import {
   X,
@@ -13,6 +13,10 @@ import {
   Film,
   Plus,
   ArrowRight,
+  Server,
+  FileSpreadsheet,
+  Download,
+  FolderOpen,
 } from 'lucide-react';
 import {
   MediaItem,
@@ -27,7 +31,12 @@ import {
   validateFileSize,
   processFileToMediaItem,
 } from '../../utils/mediaUtils';
-import { saveMediaItemToStorage } from '../../utils/mediaStorage';
+import { getAllStoredMedia, saveMediaItemToStorage } from '../../utils/mediaStorage';
+import {
+  parseBulkScheduleCsv,
+  resolveCsvRowsToPosts,
+  downloadBulkScheduleCsvTemplate,
+} from '../../utils/csvBulkSchedule';
 import { toUserMessage } from '../../utils/errorMessages';
 import { friendlyErrorTitle } from '../../utils/explainError';
 
@@ -65,6 +74,48 @@ export const BulkCampaignModal: React.FC<BulkCampaignModalProps> = ({
   const [uploadError, setUploadError] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const csvInputRef = useRef<HTMLInputElement>(null);
+
+  // "Pick from server storage" browser
+  const [serverBrowserOpen, setServerBrowserOpen] = useState(false);
+  const [serverMedia, setServerMedia] = useState<MediaItem[]>([]);
+  const [serverLoading, setServerLoading] = useState(false);
+  const [serverFilter, setServerFilter] = useState('');
+  const [serverTypeFilter, setServerTypeFilter] = useState<'all' | 'video' | 'image'>('all');
+  const [serverSelection, setServerSelection] = useState<Record<string, boolean>>({});
+
+  // CSV import for bulk scheduling
+  const [csvParsed, setCsvParsed] = useState(false);
+  const [csvPosts, setCsvPosts] = useState<ScheduledPost[]>([]);
+  const [csvErrors, setCsvErrors] = useState<string[]>([]);
+  const [csvUnmatched, setCsvUnmatched] = useState<string[]>([]);
+  const [csvAmbiguities, setCsvAmbiguities] = useState<string[]>([]);
+  const [stagedCsvPosts, setStagedCsvPosts] = useState<ScheduledPost[]>([]);
+
+  // Guards "Pick from server storage": a slower, older getAllStoredMedia()
+  // resolution must never overwrite a newer load.
+  const serverLoadIdRef = useRef(0);
+
+  // The modal stays mounted after close (KB 03 §1), so transient state must be
+  // dropped on close — otherwise a reopen shows stale CSV rows staged for
+  // scheduling and one footer click re-schedules them.
+  useEffect(() => {
+    if (isOpen) return;
+    // Also invalidates any in-flight server-media load from the closed session.
+    serverLoadIdRef.current++;
+    setCsvParsed(false);
+    setCsvPosts([]);
+    setCsvErrors([]);
+    setCsvUnmatched([]);
+    setCsvAmbiguities([]);
+    setStagedCsvPosts([]);
+    setServerBrowserOpen(false);
+    setServerMedia([]);
+    setServerFilter('');
+    setServerTypeFilter('all');
+    setServerSelection({});
+    setServerLoading(false);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -111,6 +162,83 @@ export const BulkCampaignModal: React.FC<BulkCampaignModalProps> = ({
     setMediaItems(mediaItems.filter((m) => m.id !== id));
   };
 
+  // ---------- Pick from server storage ----------
+  const openServerBrowser = async () => {
+    const loadId = ++serverLoadIdRef.current;
+    setServerBrowserOpen(true);
+    setServerLoading(true);
+    setServerSelection({});
+    try {
+      const items = await getAllStoredMedia();
+      // A newer open (or a close) invalidates this load.
+      if (serverLoadIdRef.current === loadId) setServerMedia(items);
+    } catch {
+      if (serverLoadIdRef.current === loadId) setServerMedia([]);
+    } finally {
+      if (serverLoadIdRef.current === loadId) setServerLoading(false);
+    }
+  };
+
+  // getAllStoredMedia falls back to IndexedDB/localStorage when the backend is
+  // down; items from that fallback carry no serverManaged flag.
+  const serverStorageUnreachable =
+    serverMedia.length > 0 && !serverMedia.every((m) => m.serverManaged);
+
+  const filteredServerMedia = serverMedia.filter((m) => {
+    if (!m.name.toLowerCase().includes(serverFilter.toLowerCase())) return false;
+    if (serverTypeFilter === 'video') return m.type.startsWith('video/');
+    if (serverTypeFilter === 'image') return m.type.startsWith('image/');
+    return true;
+  });
+
+  const selectedServerCount = filteredServerMedia.filter((m) => serverSelection[m.id]).length;
+
+  const addSelectedServerMedia = () => {
+    const existingIds = new Set(mediaItems.map((m) => m.id));
+    // List order: server items already on the queue keep their slot, the new
+    // ones follow in the order the browser shows them. Server items are
+    // appended as-is — they already carry stable server URLs.
+    const fresh = filteredServerMedia.filter(
+      (m) => serverSelection[m.id] && !existingIds.has(m.id),
+    );
+    setMediaItems((prev) => [...prev, ...fresh]);
+    setServerSelection({});
+  };
+
+  // ---------- CSV import for bulk scheduling ----------
+  const handleImportCsv = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onerror = () => {
+      setUploadError('The CSV file could not be read — try exporting it again and re-import.');
+    };
+    reader.onload = () => {
+      const { rows, errors } = parseBulkScheduleCsv(String(reader.result ?? ''));
+      const { posts, unmatched, ambiguities } = resolveCsvRowsToPosts(
+        rows,
+        mediaItems,
+        campaignName,
+        campaignHashtags,
+        baseTime,
+      );
+      setCsvParsed(true);
+      setCsvPosts(posts);
+      setCsvErrors(errors);
+      setCsvUnmatched([...new Set(unmatched.map((r) => r.media))]);
+      setCsvAmbiguities(ambiguities);
+      setStagedCsvPosts([]);
+    };
+    reader.readAsText(file);
+  };
+
+  const csvErrorCount = csvErrors.filter((s) => !s.startsWith('Warning:')).length;
+
+  const addCsvToQueue = () => {
+    setStagedCsvPosts(csvPosts);
+  };
+
   const addHashtag = (tag: string) => {
     const clean = tag.trim().startsWith('#') ? tag.trim() : `#${tag.trim()}`;
     if (clean.length > 1 && !campaignHashtags.includes(clean)) {
@@ -143,8 +271,17 @@ export const BulkCampaignModal: React.FC<BulkCampaignModalProps> = ({
     return d.toISOString().split('T')[0];
   };
 
-  // Handle final generation and scheduling
-  const handleScheduleAll = () => {
+  // Handle final generation and scheduling. `prebuilt` carries posts already
+  // built from CSV rows (with their own dates/times/platforms); the default
+  // cadence flow below is untouched.
+  const handleScheduleAll = (prebuilt?: ScheduledPost[]) => {
+    if (prebuilt) {
+      if (prebuilt.length === 0) return;
+      onScheduleBulkPosts(prebuilt);
+      onClose();
+      return;
+    }
+
     if (mediaItems.length === 0) return;
 
     const newPosts: ScheduledPost[] = mediaItems.map((media, idx) => {
@@ -344,6 +481,232 @@ export const BulkCampaignModal: React.FC<BulkCampaignModalProps> = ({
               </div>
             </div>
 
+            {/* Secondary ingest actions: server storage browser + CSV schedule */}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (serverBrowserOpen) setServerBrowserOpen(false);
+                  else void openServerBrowser();
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border rounded-[8px] transition-colors cursor-pointer ${
+                  serverBrowserOpen
+                    ? 'bg-[#f5f3ff] border-[#ddd6fe] text-[#6d28d9] font-semibold'
+                    : 'bg-white border-neutral-200 text-neutral-700 hover:text-neutral-900'
+                }`}
+              >
+                <Server className="w-3.5 h-3.5" />
+                <span>Pick from server storage</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => csvInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-neutral-200 text-neutral-700 hover:text-neutral-900 rounded-[8px] transition-colors cursor-pointer"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5" />
+                <span>Import CSV schedule</span>
+              </button>
+              <button
+                type="button"
+                onClick={downloadBulkScheduleCsvTemplate}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-neutral-200 text-neutral-700 hover:text-neutral-900 rounded-[8px] transition-colors cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download CSV template</span>
+              </button>
+            </div>
+
+            <input
+              ref={csvInputRef}
+              type="file"
+              accept=".csv,text/csv"
+              onChange={handleImportCsv}
+              className="hidden"
+            />
+
+            {/* Server storage browser (inline, not a new window) */}
+            {serverBrowserOpen && (
+              <div className="border border-neutral-200 rounded-[10px] bg-white p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-neutral-800">
+                    <FolderOpen className="w-3.5 h-3.5 text-[#6d28d9]" />
+                    <span>Server storage ({filteredServerMedia.length} shown)</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setServerBrowserOpen(false)}
+                    className="px-2 py-0.5 text-[11px] text-neutral-500 hover:text-neutral-800 rounded-[6px]"
+                  >
+                    Close
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={serverFilter}
+                    onChange={(e) => setServerFilter(e.target.value)}
+                    placeholder="Filter by name…"
+                    className="flex-1 px-2.5 py-1 text-xs bg-white border border-neutral-200 rounded-[8px] focus:outline-none focus:ring-1 focus:ring-[#6d28d9]"
+                  />
+                  {(['all', 'video', 'image'] as const).map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => setServerTypeFilter(t)}
+                      className={`px-2.5 py-1 text-[11px] font-medium rounded-[6px] border transition-all cursor-pointer ${
+                        serverTypeFilter === t
+                          ? 'bg-[#f5f3ff] border-[#ddd6fe] text-[#6d28d9] font-semibold'
+                          : 'bg-white border-neutral-200 text-neutral-500 hover:text-neutral-900'
+                      }`}
+                    >
+                      {t === 'all' ? 'All' : t === 'video' ? 'Videos' : 'Images'}
+                    </button>
+                  ))}
+                </div>
+
+                {serverStorageUnreachable && (
+                  <div className="p-2 bg-amber-50 border border-amber-200 rounded-[8px] text-[11px] text-amber-700">
+                    Server storage unreachable — showing local copies
+                  </div>
+                )}
+
+                {serverLoading ? (
+                  <div className="py-6 text-center text-xs text-neutral-500">
+                    Loading server media…
+                  </div>
+                ) : filteredServerMedia.length === 0 ? (
+                  <div className="py-6 text-center text-xs text-neutral-500">
+                    No media found on the server yet — drop files above or upload from the media library.
+                  </div>
+                ) : (
+                  <div className="border border-neutral-200 rounded-[8px] divide-y divide-neutral-100 max-h-56 overflow-y-auto">
+                    {filteredServerMedia.map((item) => (
+                      <label
+                        key={item.id}
+                        className="p-2 flex items-center gap-2.5 text-xs cursor-pointer hover:bg-neutral-50"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={Boolean(serverSelection[item.id])}
+                          onChange={(e) =>
+                            setServerSelection((prev) => ({
+                              ...prev,
+                              [item.id]: e.target.checked,
+                            }))
+                          }
+                          className="w-3.5 h-3.5 accent-[#6d28d9] shrink-0"
+                        />
+                        <div className="w-10 h-7 rounded-[4px] bg-neutral-900 shrink-0 overflow-hidden relative">
+                          {item.type.startsWith('video/') ? (
+                            <div className="w-full h-full flex items-center justify-center">
+                              <Play className="w-3 h-3 text-white fill-white" />
+                            </div>
+                          ) : (
+                            <img
+                              src={item.url}
+                              alt="preview"
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover"
+                            />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="font-semibold text-neutral-900 truncate">{item.name}</div>
+                          <div className="text-[10px] text-neutral-400 font-mono truncate">
+                            {item.type} · {formatBytes(item.size)}
+                            {item.folderDate ? ` · ${item.folderDate}` : ''}
+                          </div>
+                        </div>
+                      </label>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] text-neutral-500">
+                    {selectedServerCount} selected
+                  </span>
+                  <button
+                    type="button"
+                    disabled={selectedServerCount === 0}
+                    onClick={addSelectedServerMedia}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#6d28d9] hover:bg-[#5b21b6] disabled:opacity-50 disabled:cursor-not-allowed rounded-[8px] transition-colors cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add {selectedServerCount} selected</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* CSV schedule summary */}
+            {csvParsed && (
+              <div className="border border-neutral-200 rounded-[10px] bg-white p-3 space-y-2 text-xs">
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                  <span className="font-semibold text-neutral-800">
+                    CSV schedule · {csvPosts.length} rows ready · {csvErrorCount} errors
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={csvPosts.length === 0}
+                      onClick={addCsvToQueue}
+                      className="px-3 py-1.5 text-xs font-medium text-neutral-700 bg-white border border-neutral-200 rounded-[8px] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                      Add to queue
+                    </button>
+                    <button
+                      type="button"
+                      disabled={csvPosts.length === 0}
+                      onClick={() => handleScheduleAll(csvPosts)}
+                      className="px-3 py-1.5 text-xs font-semibold text-white bg-[#6d28d9] hover:bg-[#5b21b6] disabled:opacity-50 disabled:cursor-not-allowed rounded-[8px] transition-colors cursor-pointer"
+                    >
+                      Schedule directly
+                    </button>
+                  </div>
+                </div>
+
+                {stagedCsvPosts.length > 0 && (
+                  <div className="p-2 bg-[#f5f3ff] border border-[#ddd6fe] rounded-[8px] text-[11px] text-[#6d28d9]">
+                    {stagedCsvPosts.length} CSV rows staged — "Schedule Campaign Series" below will schedule them.
+                  </div>
+                )}
+
+                {csvErrors.map((err, i) =>
+                  err.startsWith('Warning:') ? (
+                    <div
+                      key={`w-${i}`}
+                      className="p-2 bg-amber-50 border border-amber-200 rounded-[8px] text-[11px] text-amber-700"
+                    >
+                      {err}
+                    </div>
+                  ) : (
+                    <div
+                      key={`e-${i}`}
+                      className="p-2 bg-red-50 border border-red-200 rounded-[8px] text-[11px] text-red-700"
+                    >
+                      {err}
+                    </div>
+                  ),
+                )}
+
+                {csvAmbiguities.length > 0 && (
+                  <div className="p-2 bg-amber-50 border border-amber-200 rounded-[8px] text-[11px] text-amber-700">
+                    {csvAmbiguities.map((a, i) => (
+                      <div key={`a-${i}`}>{a}</div>
+                    ))}
+                  </div>
+                )}
+
+                {csvUnmatched.length > 0 && (
+                  <div className="p-2 bg-amber-50 border border-amber-200 rounded-[8px] text-[11px] text-amber-700">
+                    Not in the media queue yet: {csvUnmatched.join(', ')}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Media Queue Table */}
             {mediaItems.length > 0 && (
               <div className="border border-neutral-200 rounded-[8px] bg-white divide-y divide-neutral-100 max-h-56 overflow-y-auto">
@@ -449,11 +812,19 @@ export const BulkCampaignModal: React.FC<BulkCampaignModalProps> = ({
               Cancel
             </button>
             <button
-              disabled={mediaItems.length === 0}
-              onClick={handleScheduleAll}
+              disabled={
+                stagedCsvPosts.length === 0 ? mediaItems.length === 0 : false
+              }
+              onClick={() =>
+                handleScheduleAll(stagedCsvPosts.length > 0 ? stagedCsvPosts : undefined)
+              }
               className="px-4 py-1.5 text-xs font-semibold text-white bg-[#6d28d9] hover:bg-[#5b21b6] disabled:opacity-50 disabled:cursor-not-allowed rounded-[8px] transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
             >
-              <span>Schedule Campaign Series</span>
+              <span>
+                {stagedCsvPosts.length > 0
+                  ? `Schedule ${stagedCsvPosts.length} CSV rows`
+                  : 'Schedule Campaign Series'}
+              </span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
