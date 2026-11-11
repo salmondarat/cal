@@ -234,6 +234,8 @@ export default function App() {
   const [activeSimulatorPost, setActiveSimulatorPost] = useState<ScheduledPost | null>(null);
 
   const [isBulkModalOpen, setIsBulkModalOpen] = useState(false);
+  // Media seeded into the bulk campaign modal (multi-select "bulk: one post each").
+  const [bulkSeedMedia, setBulkSeedMedia] = useState<MediaItem[] | undefined>(undefined);
   const [isApiSettingsOpen, setIsApiSettingsOpen] = useState(false);
   const [isMediaLibraryOpen, setIsMediaLibraryOpen] = useState(false);
   const [isManagerOpen, setIsManagerOpen] = useState(false);
@@ -983,7 +985,11 @@ export default function App() {
       {/* Bulk Media Campaign Creator Modal */}
       <BulkCampaignModal
         isOpen={isBulkModalOpen}
-        onClose={() => setIsBulkModalOpen(false)}
+        seedMedia={bulkSeedMedia}
+        onClose={() => {
+          setIsBulkModalOpen(false);
+          setBulkSeedMedia(undefined);
+        }}
         onScheduleBulkPosts={handleScheduleBulkPosts}
       />
 
@@ -1049,9 +1055,14 @@ export default function App() {
           setQuickAddMedia([item]);
           setIsComposerOpen(true);
         }}
-        onSelectMultipleMedia={(items) => {
+        onSelectMultipleMedia={(items, mode) => {
           setIsMediaLibraryOpen(false);
           setEditingPost(null);
+          if (mode === 'bulk') {
+            setBulkSeedMedia(items);
+            setIsBulkModalOpen(true);
+            return;
+          }
           setQuickAddDate(localDateString());
           setQuickAddTime('10:00');
           setQuickAddMedia(items);

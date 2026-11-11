@@ -44,12 +44,15 @@ interface BulkCampaignModalProps {
   isOpen: boolean;
   onClose: () => void;
   onScheduleBulkPosts: (posts: ScheduledPost[]) => void;
+  /** Media chosen outside the modal (e.g. library multi-select "bulk: one post each") */
+  seedMedia?: MediaItem[];
 }
 
 export const BulkCampaignModal: React.FC<BulkCampaignModalProps> = ({
   isOpen,
   onClose,
   onScheduleBulkPosts,
+  seedMedia,
 }) => {
   useEscapeClose(isOpen, onClose);
   const [campaignName, setCampaignName] = useState('Q4 Product Innovation Blitz');
@@ -100,21 +103,34 @@ export const BulkCampaignModal: React.FC<BulkCampaignModalProps> = ({
   // dropped on close — otherwise a reopen shows stale CSV rows staged for
   // scheduling and one footer click re-schedules them.
   useEffect(() => {
-    if (isOpen) return;
-    // Also invalidates any in-flight server-media load from the closed session.
-    serverLoadIdRef.current++;
-    setCsvParsed(false);
-    setCsvPosts([]);
-    setCsvErrors([]);
-    setCsvUnmatched([]);
-    setCsvAmbiguities([]);
-    setStagedCsvPosts([]);
-    setServerBrowserOpen(false);
-    setServerMedia([]);
-    setServerFilter('');
-    setServerTypeFilter('all');
-    setServerSelection({});
-    setServerLoading(false);
+    if (!isOpen) {
+      // Also invalidates any in-flight server-media load from the closed session.
+      serverLoadIdRef.current++;
+      setCsvParsed(false);
+      setCsvPosts([]);
+      setCsvErrors([]);
+      setCsvUnmatched([]);
+      setCsvAmbiguities([]);
+      setStagedCsvPosts([]);
+      setServerBrowserOpen(false);
+      setServerMedia([]);
+      setServerFilter('');
+      setServerTypeFilter('all');
+      setServerSelection({});
+      setServerLoading(false);
+      return;
+    }
+    // Opened with seeded media (library multi-select "bulk: one post each"):
+    // merge the seed into the queue, deduped by id against what is already there.
+    if (seedMedia?.length) {
+      setMediaItems((prev) => {
+        const seen = new Set(prev.map((m) => m.id));
+        const fresh = seedMedia.filter((m) => !seen.has(m.id));
+        return fresh.length ? [...prev, ...fresh] : prev;
+      });
+    }
+    // eslint note: seedMedia is intentionally not a dependency — re-seeding
+    // should only happen when the modal (re)opens, not on every seed change.
   }, [isOpen]);
 
   if (!isOpen) return null;

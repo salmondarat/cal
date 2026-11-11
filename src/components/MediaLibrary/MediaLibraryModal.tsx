@@ -3,6 +3,7 @@ import { useEscapeClose } from '../../utils/useEscapeClose';
 import {
   X,
   HardDrive,
+  Layers,
   UploadCloud,
   Play,
   Film,
@@ -57,7 +58,7 @@ interface MediaLibraryModalProps {
   mediaList: MediaItem[];
   onMediaListChange: (updated: MediaItem[]) => void;
   onSelectMediaForPost: (item: MediaItem) => void;
-  onSelectMultipleMedia?: (items: MediaItem[]) => void;
+  onSelectMultipleMedia?: (items: MediaItem[], mode: 'single' | 'bulk') => void;
 }
 
 const formatDate = (iso?: string) => {
@@ -530,9 +531,9 @@ export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({
     setSelectedIds(new Set());
   };
 
-  const handleAddSelected = () => {
+  const handleAddSelected = (mode: 'single' | 'bulk') => {
     if (!onSelectMultipleMedia || selectedItems.length === 0) return;
-    onSelectMultipleMedia(selectedItems);
+    onSelectMultipleMedia(selectedItems, mode);
     setSelectedIds(new Set());
     onClose();
   };
@@ -790,11 +791,18 @@ export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({
                     {selectedItems.length} selected
                   </span>
                   <button
-                    onClick={handleAddSelected}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#0f172a] hover:bg-[#1e293b] rounded-[8px] transition-colors shadow-xs cursor-pointer shrink-0"
+                    onClick={() => handleAddSelected('single')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-neutral-700 bg-white border border-neutral-200 hover:text-neutral-900 rounded-[8px] transition-colors shadow-xs cursor-pointer shrink-0"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span>Add {selectedItems.length} selected</span>
+                    <span>One post with {selectedItems.length} media</span>
+                  </button>
+                  <button
+                    onClick={() => handleAddSelected('bulk')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#6d28d9] hover:bg-[#5b21b6] rounded-[8px] transition-colors shadow-xs cursor-pointer shrink-0"
+                  >
+                    <Layers className="w-3.5 h-3.5" />
+                    <span>Bulk: one post each</span>
                   </button>
                 </div>
               )}
