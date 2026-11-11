@@ -1049,6 +1049,14 @@ export default function App() {
           setQuickAddMedia([item]);
           setIsComposerOpen(true);
         }}
+        onSelectMultipleMedia={(items) => {
+          setIsMediaLibraryOpen(false);
+          setEditingPost(null);
+          setQuickAddDate(localDateString());
+          setQuickAddTime('10:00');
+          setQuickAddMedia(items);
+          setIsComposerOpen(true);
+        }}
       />
 
       {/* Floating Relate Feedback Toast */}

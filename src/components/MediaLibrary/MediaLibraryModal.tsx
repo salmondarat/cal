@@ -21,6 +21,7 @@ import {
   AlertCircle,
   CornerDownRight,
   Maximize2,
+  Check,
 } from 'lucide-react';
 import { LibraryFolder, LibraryListing, LibraryRoot, MediaItem, FolderPickerCapability } from '../../types';
 import { formatBytes, validateFileSize, processFileToMediaItem } from '../../utils/mediaUtils';
@@ -56,6 +57,7 @@ interface MediaLibraryModalProps {
   mediaList: MediaItem[];
   onMediaListChange: (updated: MediaItem[]) => void;
   onSelectMediaForPost: (item: MediaItem) => void;
+  onSelectMultipleMedia?: (items: MediaItem[]) => void;
 }
 
 const formatDate = (iso?: string) => {
@@ -72,6 +74,7 @@ export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({
   mediaList,
   onMediaListChange,
   onSelectMediaForPost,
+  onSelectMultipleMedia,
 }) => {
   useEscapeClose(isOpen, onClose);
   const [mode, setMode] = useState<Mode>('stored');
@@ -79,6 +82,9 @@ export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [isUploading, setIsUploading] = useState(false);
   const [previewState, setPreviewState] = useState<{ items: MediaItem[]; index: number } | null>(null);
+  // Multi-select in the Stored tab: ids of checked items. Only active when the
+  // parent passes onSelectMultipleMedia, otherwise the single-attach flow stays.
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const jsonInputRef = useRef<HTMLInputElement>(null);
@@ -173,6 +179,12 @@ export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({
     };
   }, [isOpen]);
 
+  // Selection only makes sense inside the Stored tab; reset when leaving it or
+  // closing the modal so a reopen never shows stale checked items.
+  useEffect(() => {
+    if (!isOpen || mode !== 'stored') setSelectedIds(new Set());
+  }, [isOpen, mode]);
+
   useEffect(() => {
     if (mode !== 'library' || !activeRootId) return;
     let cancelled = false;
@@ -227,6 +239,12 @@ export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({
 
   const handleDelete = async (id: string) => {
     await deleteStoredMediaItem(id);
+    setSelectedIds((prev) => {
+      if (!prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
     onMediaListChange(mediaList.filter((m) => m.id !== id));
   };
 
@@ -490,6 +508,35 @@ export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({
     return true;
   });
 
+  const canMultiSelect = Boolean(onSelectMultipleMedia);
+  // Selected items in visible-list order — the order they are handed to the composer.
+  const selectedItems = canMultiSelect ? filtered.filter((item) => selectedIds.has(item.id)) : [];
+  const anySelected = selectedIds.size > 0;
+
+  const toggleSelected = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const handleSelectAllVisible = () => {
+    setSelectedIds(new Set(filtered.map((item) => item.id)));
+  };
+
+  const handleClearSelection = () => {
+    setSelectedIds(new Set());
+  };
+
+  const handleAddSelected = () => {
+    if (!onSelectMultipleMedia || selectedItems.length === 0) return;
+    onSelectMultipleMedia(selectedItems);
+    setSelectedIds(new Set());
+    onClose();
+  };
+
   const libraryCounts = listing
     ? {
         all: listing.files.length,
@@ -708,11 +755,49 @@ export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({
                 >
                   <Upload className="w-3.5 h-3.5" />
                 </button>
+
+                {/* Multi-select helpers (Stored tab only) */}
+                {canMultiSelect && filtered.length > 0 && (
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      onClick={handleSelectAllVisible}
+                      disabled={selectedItems.length === filtered.length}
+                      className="px-2 py-1 text-[11px] font-medium text-neutral-600 hover:text-[#6d28d9] hover:bg-neutral-100 disabled:opacity-40 disabled:hover:bg-transparent border border-neutral-200 rounded-[8px] transition-colors cursor-pointer"
+                      title="Select every media item currently visible"
+                    >
+                      Select all
+                    </button>
+                    {anySelected && (
+                      <button
+                        onClick={handleClearSelection}
+                        className="px-2 py-1 text-[11px] font-medium text-neutral-600 hover:text-red-600 hover:bg-neutral-100 border border-neutral-200 rounded-[8px] transition-colors cursor-pointer"
+                        title="Clear the current selection"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
 
             {/* Modal Body: Media Grid */}
             <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-[#fafbfd]">
+              {/* Sticky multi-select action bar */}
+              {canMultiSelect && selectedItems.length > 0 && (
+                <div className="sticky top-0 z-10 -mx-4 sm:-mx-6 mb-3 px-4 sm:px-6 py-2 bg-[#fafbfd]/95 backdrop-blur-[2px] border-b border-neutral-200/80 flex items-center justify-between gap-3">
+                  <span className="text-xs font-medium text-neutral-600 truncate">
+                    {selectedItems.length} selected
+                  </span>
+                  <button
+                    onClick={handleAddSelected}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#0f172a] hover:bg-[#1e293b] rounded-[8px] transition-colors shadow-xs cursor-pointer shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add {selectedItems.length} selected</span>
+                  </button>
+                </div>
+              )}
               {filtered.length === 0 ? (
                 <div className="text-center py-12">
                   <HardDrive className="w-10 h-10 text-neutral-300 mx-auto mb-2" />
@@ -725,11 +810,14 @@ export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
                   {filtered.map((item, idx) => {
                     const isVideo = item.type.startsWith('video/');
+                    const isSelected = selectedIds.has(item.id);
 
                     return (
                       <div
                         key={item.id}
-                        className="group rounded-[8px] border border-neutral-200 bg-white overflow-hidden shadow-2xs hover:border-[#6d28d9] hover:shadow-xs transition-all flex flex-col"
+                        className={`group rounded-[8px] border bg-white overflow-hidden shadow-2xs hover:border-[#6d28d9] hover:shadow-xs transition-all flex flex-col ${
+                          isSelected ? 'border-[#6d28d9] ring-2 ring-[#6d28d9]/20' : 'border-neutral-200'
+                        }`}
                       >
                         {/* Media Thumbnail */}
                         <div
@@ -757,8 +845,30 @@ export const MediaLibraryModal: React.FC<MediaLibraryModalProps> = ({
                             <Maximize2 className="w-5 h-5 text-white opacity-0 group-hover:opacity-90 transition-opacity drop-shadow" />
                           </div>
 
+                          {/* Selection checkbox (Stored tab, top-left) */}
+                          {canMultiSelect && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleSelected(item.id);
+                              }}
+                              className={`absolute top-1.5 left-1.5 z-10 p-0.5 rounded-[4px] border transition-all cursor-pointer ${
+                                isSelected
+                                  ? 'bg-[#6d28d9] border-[#6d28d9] text-white'
+                                  : 'bg-white/90 border-neutral-300 text-transparent hover:border-[#6d28d9]'
+                              } ${isSelected || anySelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
+                              title={isSelected ? 'Deselect' : 'Select'}
+                              aria-pressed={isSelected}
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+
                           {/* Top Badges */}
-                          <div className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-[4px] bg-black/70 text-white text-[9px] font-mono flex items-center gap-1">
+                          <div
+                            className={`absolute top-1.5 ${canMultiSelect ? 'left-8' : 'left-1.5'} px-1.5 py-0.5 rounded-[4px] bg-black/70 text-white text-[9px] font-mono flex items-center gap-1`}
+                          >
                             {isVideo ? (
                               <>
                                 <Film className="w-2.5 h-2.5" />
