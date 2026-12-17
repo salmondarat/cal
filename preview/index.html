@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PowerCal — Notion-Style Interactive Preview</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar (Desktop) -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-top">
+        <button class="brand-lockup" data-nav="today" title="Go to Today">
+          <span class="brand-mark" aria-hidden="true">
+            <span class="brand-bar"></span>
+            <span class="brand-dot"></span>
+          </span>
+          <span class="brand-name">PowerCal</span>
+        </button>
+
+        <nav class="nav-groups" aria-label="Main navigation">
+          <div class="nav-group">
+            <div class="nav-label">Plan</div>
+            <button class="nav-item active" data-nav="today">
+              <svg class="nav-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="13" height="12" rx="2"/><path d="M6 2v3M12 2v3M2.5 7.5h13"/></svg>
+              <span>Today</span>
+            </button>
+            <button class="nav-item" data-nav="calendar">
+              <svg class="nav-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="5.5" height="5.5" rx="1.2"/><rect x="10" y="2.5" width="5.5" height="5.5" rx="1.2"/><rect x="2.5" y="10" width="5.5" height="5.5" rx="1.2"/><rect x="10" y="10" width="5.5" height="5.5" rx="1.2"/></svg>
+              <span>Calendar</span>
+            </button>
+            <button class="nav-item" data-nav="queue">
+              <svg class="nav-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 2.5L8 10M15.5 2.5l-4.5 13-3-5.5-5.5-3 13-4.5z"/></svg>
+              <span>Queue</span>
+              <span class="nav-count" id="queue-badge">7</span>
+            </button>
+            <button class="nav-item" data-nav="tasks">
+              <svg class="nav-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="13" height="13" rx="2.5"/><path d="M6 9.2l2.1 2.1L12.2 7"/></svg>
+              <span>Tasks</span>
+            </button>
+            <button class="nav-item" data-nav="notes">
+              <svg class="nav-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 2.5h6.5l3 3v10a1 1 0 01-1 1h-8.5a1 1 0 01-1-1v-12a1 1 0 011-1z"/><path d="M11 2.5v3h3"/></svg>
+              <span>Notes</span>
+            </button>
+          </div>
+
+          <div class="nav-group">
+            <div class="nav-label">Context</div>
+            <button class="nav-item" data-nav="flights">
+              <svg class="nav-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 9.5l-5-1.5-2-5.5-1.5.5 1 5-4 1.5-1.5-1-1 .5 1.5 2.5-1.5 2.5 1 .5 1.5-1 4 1.5-1 5 1.5.5 2-5.5 5-1.5z"/></svg>
+              <span>Flights</span>
+            </button>
+            <button class="nav-item" data-nav="weather">
+              <svg class="nav-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="9" r="3.2"/><path d="M9 2v1.5M9 14.5V16M2 9h1.5M14.5 9H16M4.1 4.1l1.1 1.1M12.8 12.8l1.1 1.1M13.9 4.1l-1.1 1.1M5.2 12.8l-1.1 1.1"/></svg>
+              <span>Weather</span>
+            </button>
+          </div>
+
+          <div class="nav-group">
+            <div class="nav-label">System</div>
+            <button class="nav-item" data-nav="account">
+              <svg class="nav-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 10.5a3.5 3.5 0 005 0l2-2a3.5 3.5 0 00-5-5l-1 1"/><path d="M10.5 7.5a3.5 3.5 0 00-5 0l-2 2a3.5 3.5 0 005 5l1-1"/></svg>
+              <span>Connected account</span>
+            </button>
+            <button class="nav-item" data-nav="settings">
+              <svg class="nav-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h12M3 9h12M3 13h12"/><circle cx="6.5" cy="5" r="1.5" fill="#F6F5F4"/><circle cx="11.5" cy="9" r="1.5" fill="#F6F5F4"/><circle cx="7.5" cy="13" r="1.5" fill="#F6F5F4"/></svg>
+              <span>Settings</span>
+            </button>
+          </div>
+        </nav>
+      </div>
+
+      <div class="sidebar-bottom">
+        <button class="account-status" data-nav="account">
+          <span class="status-dot green"></span>
+          <div class="account-status-text">
+            <div class="account-status-title">TikTok connected</div>
+            <div class="account-status-handle mono">@powercal.studio</div>
+          </div>
+        </button>
+
+        <div class="workspace-user">
+          <div class="avatar">S</div>
+          <div>
+            <div class="user-name">Salmon</div>
+            <div class="user-role">Personal workspace</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="main-area" id="main-area">
+      <!-- Views rendered dynamically by app.js -->
+    </main>
+
+    <!-- Mobile Bottom Tab Bar -->
+    <nav class="mobile-tabs" aria-label="Mobile navigation">
+      <button class="mobile-tab active" data-nav="today">
+        <svg class="nav-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="3.5" width="13" height="12" rx="2"/><path d="M6 2v3M12 2v3M2.5 7.5h13"/></svg>
+        <span>Today</span>
+      </button>
+      <button class="mobile-tab" data-nav="queue">
+        <svg class="nav-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M15.5 2.5L8 10M15.5 2.5l-4.5 13-3-5.5-5.5-3 13-4.5z"/></svg>
+        <span>Queue</span>
+      </button>
+      <button class="mobile-tab" data-nav="tasks">
+        <svg class="nav-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="2.5" width="13" height="13" rx="2.5"/><path d="M6 9.2l2.1 2.1L12.2 7"/></svg>
+        <span>Tasks</span>
+      </button>
+      <button class="mobile-tab" data-nav="notes">
+        <svg class="nav-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4.5 2.5h6.5l3 3v10a1 1 0 01-1 1h-8.5a1 1 0 01-1-1v-12a1 1 0 011-1z"/><path d="M11 2.5v3h3"/></svg>
+        <span>Notes</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Quick-Add Command Palette Modal -->
+  <div class="modal-backdrop" id="quick-add-modal" hidden>
+    <div class="command-palette" role="dialog" aria-modal="true" aria-label="Quick add">
+      <div class="palette-input-row">
+        <svg class="nav-icon muted-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.5"/><path d="M12.2 12.2L15.5 15.5"/></svg>
+        <input type="text" id="palette-input" placeholder="Post tonight at 19:00, or type an event, task, note..." autocomplete="off" />
+        <kbd class="kbd">⌘K</kbd>
+      </div>
+      <div class="palette-body" id="palette-body"></div>
+      <div class="palette-footer">
+        <span><kbd class="kbd-inline">↑↓</kbd> move &nbsp; <kbd class="kbd-inline">↵</kbd> open &nbsp; <kbd class="kbd-inline">esc</kbd> close</span>
+        <span>PowerCal reads the time you type</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Publish Failed Modal -->
+  <div class="modal-backdrop" id="failed-modal" hidden>
+    <div class="alert-dialog" role="dialog" aria-modal="true" aria-label="Publish failed">
+      <div class="alert-head">
+        <span class="badge badge-rose">Failed</span>
+        <span class="mono muted-text">18:00 · TikTok</span>
+      </div>
+      <h3>Weekly roundup</h3>
+      <p class="alert-copy">TikTok rejected the upload. Nothing was posted. Try again?</p>
+      <div class="alert-actions">
+        <button class="btn btn-secondary" id="failed-dismiss">Cancel</button>
+        <button class="btn btn-secondary" id="failed-edit">Edit in composer</button>
+        <button class="btn btn-primary" id="failed-retry">Retry now</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

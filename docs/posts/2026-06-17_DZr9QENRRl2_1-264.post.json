@@ -1,0 +1,36 @@
+{
+    "id": "rl-049",
+    "title": "Leg press yang kokoh memberi fondasi penting untuk latihan kaki.",
+    "campaignName": "nodes_campaign",
+    "scheduledDate": "2026-12-27",
+    "scheduledTime": "08:00",
+    "platforms": [
+        "instagram",
+        "threads"
+    ],
+    "format": "video",
+    "media": [
+        {
+            "name": "2026-06-17_DZr9QENRRl2_1-264.mp4",
+            "type": "video/mp4",
+            "size": 28003399,
+            "libraryRootId": "a393f96aa0",
+            "libraryPath": "2026-06-17_DZr9QENRRl2_1-264.mp4"
+        }
+    ],
+    "baseCaption": "Leg press yang kokoh memberi fondasi penting untuk latihan kaki.\n\nRealleader M2 Horizontal Leg Press dirancang dengan konstruksi baja hasil pemotongan laser, grip yang nyaman, dan gerakan yang solid. Stabilitas serta kenyamanan menjadi faktor penting agar member dapat fokus pada eksekusi latihan.\n\nIngin melengkapi zona leg training dengan leg press profesional? Hubungi Realleader Indonesia untuk detail produk.\n\nRealleader Indonesia\nbuilttoperform\nd'Arcici Plaza GF.11, Jl. Letjen Suprapto No.62, Cempaka Putih Barat, Kec. Cempaka Putih, Jakarta Pusat, DKI Jakarta 10520",
+    "baseHashtags": [
+        "#LegPress",
+        "#AlatGym",
+        "#AlatFitness",
+        "#StrengthEquipment",
+        "#Realleader"
+    ],
+    "platformOverrides": {
+        "threads": {
+            "caption": "Leg press yang kokoh memberi fondasi penting untuk latihan kaki.\n\nRealleader M2 Horizontal Leg Press dirancang dengan konstruksi baja hasil pemotongan laser, grip yang nyaman, dan gerakan yang solid. Stabilitas serta kenyamanan menjadi faktor penting agar member dapat fokus pada eksekusi latihan.\n\nIngin melengkapi zona leg training dengan leg press profesional? Hubungi Realleader Indonesia untuk detail produk.",
+            "hashtags": []
+        }
+    },
+    "status": "scheduled"
+}

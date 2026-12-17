@@ -130,3 +130,313 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* ---------------------------------------------------------------
+   Workspace modules — entity tints and shared primitives.
+   Additive only: everything above stays the social calendar's
+   existing language, so its screens keep their current colors.
+   --------------------------------------------------------------- */
+:root {
+  --type-note: #0e7490;
+  --type-note-weak: #ecfeff;
+  --type-note-line: #a5f3fc;
+
+  --type-task: #047857;
+  --type-task-weak: #ecfdf5;
+  --type-task-line: #a7f3d0;
+
+  --type-project: #4338ca;
+  --type-project-weak: #eef2ff;
+  --type-project-line: #c7d2fe;
+
+  --type-event: #b45309;
+  --type-event-weak: #fffbeb;
+  --type-event-line: #fde68a;
+
+  --type-booking: #be123c;
+  --type-booking-weak: #fff1f2;
+  --type-booking-line: #fecdd3;
+
+  --type-neutral: #5b6a80;
+  --type-neutral-weak: #f4f6f9;
+  --type-neutral-line: #dde3ec;
+}
+
+/* One tint scope: set data-tint="note|task|project|event|booking|neutral"
+   on a card, chip, or row and use --ws-tint* inside it. */
+[data-tint='note'] {
+  --ws-tint: var(--type-note);
+  --ws-tint-weak: var(--type-note-weak);
+  --ws-tint-line: var(--type-note-line);
+}
+
+[data-tint='task'] {
+  --ws-tint: var(--type-task);
+  --ws-tint-weak: var(--type-task-weak);
+  --ws-tint-line: var(--type-task-line);
+}
+
+[data-tint='project'] {
+  --ws-tint: var(--type-project);
+  --ws-tint-weak: var(--type-project-weak);
+  --ws-tint-line: var(--type-project-line);
+}
+
+[data-tint='event'] {
+  --ws-tint: var(--type-event);
+  --ws-tint-weak: var(--type-event-weak);
+  --ws-tint-line: var(--type-event-line);
+}
+
+[data-tint='booking'] {
+  --ws-tint: var(--type-booking);
+  --ws-tint-weak: var(--type-booking-weak);
+  --ws-tint-line: var(--type-booking-line);
+}
+
+[data-tint='neutral'] {
+  --ws-tint: var(--type-neutral);
+  --ws-tint-weak: var(--type-neutral-weak);
+  --ws-tint-line: var(--type-neutral-line);
+}
+
+/* Module header: title block on the left, actions wrap on the right. */
+.ws-module {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
+}
+
+.ws-module-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  margin-bottom: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ws-module-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ws-module-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.ws-module-subtitle {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
+}
+
+.ws-module-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Empty state: a dashed card that explains the next action. */
+.ws-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 28px 20px;
+  border: 1px dashed var(--line-2);
+  border-radius: var(--r-lg);
+  background-color: var(--surface-2);
+  color: var(--ink-3);
+  text-align: center;
+}
+
+.ws-empty-state-icon {
+  color: var(--ws-tint, var(--ink-4));
+}
+
+.ws-empty-state-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.ws-empty-state-body {
+  margin: 0;
+  max-width: 42ch;
+  font-size: 12px;
+}
+
+/* Chip: compact entity/status label, tinted through data-tint. */
+.ws-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 2px 8px;
+  border: 1px solid var(--ws-tint-line, var(--line-2));
+  border-radius: 999px;
+  background-color: var(--ws-tint-weak, var(--surface-3));
+  color: var(--ws-tint, var(--ink-2));
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+button.ws-chip {
+  cursor: pointer;
+}
+
+button.ws-chip:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* Field: label + control + hint/error, used by every workspace form. */
+.ws-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ws-field-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.ws-field-control {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background-color: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.ws-field-control:focus-visible {
+  border-color: var(--violet-line);
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.ws-field-control::placeholder {
+  color: var(--ink-4);
+}
+
+.ws-field[data-invalid='true'] .ws-field-control {
+  border-color: var(--danger);
+}
+
+.ws-field-hint {
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.ws-field-error {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--danger);
+}
+
+/* Dialog: backdrop + panel; focus behavior lives in the shell, not here. */
+.ws-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background-color: rgba(15, 23, 42, 0.34);
+}
+
+.ws-dialog {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 520px;
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  background-color: var(--surface);
+  box-shadow: var(--shadow-window);
+}
+
+.ws-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px 10px;
+}
+
+.ws-dialog-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.ws-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 0 18px 16px;
+}
+
+.ws-dialog-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 18px 16px;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 520px) {
+  .ws-module-actions {
+    width: 100%;
+  }
+
+  .ws-dialog-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .ws-dialog {
+    max-width: none;
+    max-height: 92vh;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+}
+

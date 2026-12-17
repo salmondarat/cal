@@ -1,0 +1,36 @@
+{
+    "id": "rl-012",
+    "title": "Satu mesin, lebih banyak variasi latihan.",
+    "campaignName": "nodes_campaign",
+    "scheduledDate": "2026-11-20",
+    "scheduledTime": "08:00",
+    "platforms": [
+        "instagram",
+        "threads"
+    ],
+    "format": "video",
+    "media": [
+        {
+            "name": "2026-02-20_DU9eSIHkeTU_1-264.mp4",
+            "type": "video/mp4",
+            "size": 47242056,
+            "libraryRootId": "a393f96aa0",
+            "libraryPath": "2026-02-20_DU9eSIHkeTU_1-264.mp4"
+        }
+    ],
+    "baseCaption": "Satu mesin, lebih banyak variasi latihan.\n\nRealleader Cross membantu mengoptimalkan pemanfaatan ruang dengan menyediakan opsi latihan dalam satu unit equipment. Bagi gym dengan keterbatasan luas, pemilihan mesin multifungsi dapat membantu menyusun area latihan yang lebih efisien tanpa mengabaikan variasi gerakan.\n\nSedang menghitung kebutuhan alat dan layout gym? Konsultasikan rencana fasilitas Anda bersama Realleader Indonesia.\n\nRealleader Indonesia\nbuilttoperform\nd'Arcici Plaza GF.11, Jl. Letjen Suprapto No.62, Cempaka Putih Barat, Kec. Cempaka Putih, Jakarta Pusat, DKI Jakarta 10520",
+    "baseHashtags": [
+        "#CableCrossover",
+        "#AlatGym",
+        "#MultifunctionMachine",
+        "#PeralatanGym",
+        "#Realleader"
+    ],
+    "platformOverrides": {
+        "threads": {
+            "caption": "Satu mesin, lebih banyak variasi latihan.\n\nRealleader Cross membantu mengoptimalkan pemanfaatan ruang dengan menyediakan opsi latihan dalam satu unit equipment. Bagi gym dengan keterbatasan luas, pemilihan mesin multifungsi dapat membantu menyusun area latihan yang lebih efisien tanpa mengabaikan variasi gerakan.\n\nSedang menghitung kebutuhan alat dan layout gym? Konsultasikan rencana fasilitas Anda bersama Realleader Indonesia.",
+            "hashtags": []
+        }
+    },
+    "status": "scheduled"
+}

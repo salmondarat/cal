@@ -1,0 +1,36 @@
+{
+    "id": "rl-048",
+    "title": "Standar latihan atlet menuntut equipment yang mampu mengikuti intensitas tinggi.",
+    "campaignName": "nodes_campaign",
+    "scheduledDate": "2026-12-26",
+    "scheduledTime": "08:00",
+    "platforms": [
+        "instagram",
+        "threads"
+    ],
+    "format": "video",
+    "media": [
+        {
+            "name": "2026-06-16_DZpWEppROxC_1-264.mp4",
+            "type": "video/mp4",
+            "size": 20991687,
+            "libraryRootId": "a393f96aa0",
+            "libraryPath": "2026-06-16_DZpWEppROxC_1-264.mp4"
+        }
+    ],
+    "baseCaption": "Standar latihan atlet menuntut equipment yang mampu mengikuti intensitas tinggi.\n\nRealleader mengembangkan mesin dengan perhatian pada biomekanika dan konstruksi untuk mendukung kebutuhan strength training. Pengalaman atlet profesional menjadi salah satu gambaran pentingnya stabilitas, kontrol gerakan, dan kualitas alat saat latihan serius.\n\nIngin menghadirkan equipment berstandar profesional di gym Anda? Hubungi Realleader Indonesia untuk informasi produk.\n\nRealleader Indonesia\nbuilttoperform\nd'Arcici Plaza GF.11, Jl. Letjen Suprapto No.62, Cempaka Putih Barat, Kec. Cempaka Putih, Jakarta Pusat, DKI Jakarta 10520",
+    "baseHashtags": [
+        "#AlatFitness",
+        "#AlatGym",
+        "#StrengthEquipment",
+        "#CommercialGym",
+        "#Realleader"
+    ],
+    "platformOverrides": {
+        "threads": {
+            "caption": "Standar latihan atlet menuntut equipment yang mampu mengikuti intensitas tinggi.\n\nRealleader mengembangkan mesin dengan perhatian pada biomekanika dan konstruksi untuk mendukung kebutuhan strength training. Pengalaman atlet profesional menjadi salah satu gambaran pentingnya stabilitas, kontrol gerakan, dan kualitas alat saat latihan serius.\n\nIngin menghadirkan equipment berstandar profesional di gym Anda? Hubungi Realleader Indonesia untuk informasi produk.",
+            "hashtags": []
+        }
+    },
+    "status": "scheduled"
+}

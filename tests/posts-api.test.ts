@@ -10,6 +10,7 @@ process.env.RELATE_DATA_DIR = path.join(TMP, 'data');
 process.env.APP_PASSWORD = ''; // dotenv will not overwrite a set value
 
 const { app } = await import('../server.ts');
+const { localDateString } = await import('../src/utils/localDate.ts');
 
 let base = '';
 let server: import('node:http').Server | null = null;
@@ -97,8 +98,14 @@ test('inline base64 media is stored to today and referenced', async () => {
   const refs = created.body.post.mediaRefs;
   assert.equal(refs.length, 1);
   assert.equal(refs[0].kind, 'media');
-  const date = new Date().toISOString().slice(0, 10);
-  assert.ok(fs.existsSync(path.join(TMP, 'data', 'media', date, 'agent-shot.png')));
+
+  // The server files inline media under its LOCAL date folder, so the expected
+  // folder comes from the API response and is pinned against the same helper
+  // the client uses — never a UTC date.
+  const stored = created.body.post.media[0];
+  assert.equal(stored.name, 'agent-shot.png');
+  assert.equal(stored.folderDate, localDateString());
+  assert.ok(fs.existsSync(path.join(TMP, 'data', 'media', stored.folderDate, 'agent-shot.png')));
 });
 
 test('unknown inline media type is refused', async () => {

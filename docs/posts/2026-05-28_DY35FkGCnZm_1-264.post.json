@@ -1,0 +1,36 @@
+{
+    "id": "rl-039",
+    "title": "Inovasi equipment harus menjawab kebutuhan latihan yang nyata.",
+    "campaignName": "nodes_campaign",
+    "scheduledDate": "2026-12-17",
+    "scheduledTime": "08:00",
+    "platforms": [
+        "instagram",
+        "threads"
+    ],
+    "format": "video",
+    "media": [
+        {
+            "name": "2026-05-28_DY35FkGCnZm_1-264.mp4",
+            "type": "video/mp4",
+            "size": 12712925,
+            "libraryRootId": "a393f96aa0",
+            "libraryPath": "2026-05-28_DY35FkGCnZm_1-264.mp4"
+        }
+    ],
+    "baseCaption": "Inovasi equipment harus menjawab kebutuhan latihan yang nyata.\n\nSetiap pameran menjadi kesempatan untuk memperlihatkan hasil pengembangan desain, rekayasa, dan proses produksi. Tujuannya adalah menghadirkan peralatan yang relevan bagi fasilitas fitness profesional.\n\nSedang mencari partner untuk pengadaan alat gym? Hubungi Realleader Indonesia untuk berdiskusi tentang konsep dan kebutuhan Anda.\n\nRealleader Indonesia\nbuilttoperform\nd'Arcici Plaza GF.11, Jl. Letjen Suprapto No.62, Cempaka Putih Barat, Kec. Cempaka Putih, Jakarta Pusat, DKI Jakarta 10520",
+    "baseHashtags": [
+        "#AlatFitness",
+        "#AlatGym",
+        "#GymEquipment",
+        "#GymBusiness",
+        "#Realleader"
+    ],
+    "platformOverrides": {
+        "threads": {
+            "caption": "Inovasi equipment harus menjawab kebutuhan latihan yang nyata.\n\nSetiap pameran menjadi kesempatan untuk memperlihatkan hasil pengembangan desain, rekayasa, dan proses produksi. Tujuannya adalah menghadirkan peralatan yang relevan bagi fasilitas fitness profesional.\n\nSedang mencari partner untuk pengadaan alat gym? Hubungi Realleader Indonesia untuk berdiskusi tentang konsep dan kebutuhan Anda.",
+            "hashtags": []
+        }
+    },
+    "status": "scheduled"
+}

@@ -1,0 +1,36 @@
+{
+    "id": "rl-005",
+    "title": "Satu standar kualitas untuk seluruh area gym.",
+    "campaignName": "nodes_campaign",
+    "scheduledDate": "2026-11-13",
+    "scheduledTime": "08:00",
+    "platforms": [
+        "instagram",
+        "threads"
+    ],
+    "format": "video",
+    "media": [
+        {
+            "name": "2026-02-06_DUaLKHckq1u_1-264.mp4",
+            "type": "video/mp4",
+            "size": 43018812,
+            "libraryRootId": "a393f96aa0",
+            "libraryPath": "2026-02-06_DUaLKHckq1u_1-264.mp4"
+        }
+    ],
+    "baseCaption": "Satu standar kualitas untuk seluruh area gym.\n\nKetika setiap mesin memiliki standar desain, kenyamanan, dan performa yang konsisten, pengalaman member terasa lebih profesional. Pengelolaan fasilitas pun lebih terarah karena Anda membangun identitas gym dengan kualitas peralatan yang selaras.\n\nRencanakan gym dengan standar yang jelas sejak awal. Hubungi Realleader Indonesia untuk membahas pilihan equipment yang sesuai dengan konsep bisnis Anda.\n\nRealleader Indonesia\nbuilttoperform\nd'Arcici Plaza GF.11, Jl. Letjen Suprapto No.62, Cempaka Putih Barat, Kec. Cempaka Putih, Jakarta Pusat, DKI Jakarta 10520",
+    "baseHashtags": [
+        "#AlatFitness",
+        "#PeralatanGym",
+        "#CommercialGym",
+        "#GymEquipment",
+        "#Realleader"
+    ],
+    "platformOverrides": {
+        "threads": {
+            "caption": "Satu standar kualitas untuk seluruh area gym.\n\nKetika setiap mesin memiliki standar desain, kenyamanan, dan performa yang konsisten, pengalaman member terasa lebih profesional. Pengelolaan fasilitas pun lebih terarah karena Anda membangun identitas gym dengan kualitas peralatan yang selaras.\n\nRencanakan gym dengan standar yang jelas sejak awal. Hubungi Realleader Indonesia untuk membahas pilihan equipment yang sesuai dengan konsep bisnis Anda.",
+            "hashtags": []
+        }
+    },
+    "status": "scheduled"
+}

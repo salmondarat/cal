@@ -1,0 +1,36 @@
+{
+    "id": "rl-043",
+    "title": "Yang membuat alat terasa mahal biasanya tidak terlihat.",
+    "campaignName": "nodes_campaign",
+    "scheduledDate": "2026-12-21",
+    "scheduledTime": "08:00",
+    "platforms": [
+        "instagram",
+        "threads"
+    ],
+    "format": "video",
+    "media": [
+        {
+            "name": "2026-06-02_DZEOjApiECK_1-264.mp4",
+            "type": "video/mp4",
+            "size": 10641389,
+            "libraryRootId": "a393f96aa0",
+            "libraryPath": "2026-06-02_DZEOjApiECK_1-264.mp4"
+        }
+    ],
+    "baseCaption": "Yang membuat alat terasa mahal biasanya tidak terlihat.\n\nSaat member menyentuh mesin, yang mereka rasakan adalah kumpulan detail: titik las pada rangka, ketebalan busa, dan bunyi katrol ketika beban turun. Garis desain memberi karakter, tetapi pengerjaan yang rapi menentukan apakah alat masih layak pandang setelah ribuan repetisi. Bagi gym komersial, detail seperti ini ikut menentukan ritme perawatan dan umur peralatan.\n\nMau menilai sendiri detail pengerjaan unitnya? DM Realleader Indonesia untuk menjadwalkan konsultasi.\n\nRealleader Indonesia\nbuilttoperform\nd'Arcici Plaza GF.11, Jl. Letjen Suprapto No.62, Cempaka Putih Barat, Kec. Cempaka Putih, Jakarta Pusat, DKI Jakarta 10520",
+    "baseHashtags": [
+        "#AlatGym",
+        "#PeralatanGym",
+        "#GymEquipment",
+        "#GymDesign",
+        "#Realleader"
+    ],
+    "platformOverrides": {
+        "threads": {
+            "caption": "Yang membuat alat terasa mahal biasanya tidak terlihat.\n\nTitik las pada rangka, ketebalan busa, dan bunyi katrol saat beban turun adalah yang menyentuh member setiap hari. Garis desain memberi karakter; pengerjaan yang rapi menentukan apakah alat masih layak pandang setelah ribuan repetisi.\n\nMau menilai sendiri detail pengerjaannya? DM Realleader Indonesia untuk menjadwalkan konsultasi.",
+            "hashtags": []
+        }
+    },
+    "status": "scheduled"
+}

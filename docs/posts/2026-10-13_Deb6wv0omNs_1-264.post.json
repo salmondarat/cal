@@ -1,0 +1,35 @@
+{
+    "id": "rl-060",
+    "title": "Upgrade gym Anda dengan equipment yang mendukung kebutuhan latihan member.",
+    "campaignName": "nodes_campaign",
+    "scheduledDate": "2027-01-07",
+    "scheduledTime": "08:00",
+    "platforms": [
+        "instagram",
+        "threads"
+    ],
+    "format": "video",
+    "media": [
+        {
+            "name": "2026-10-13_Deb6wv0omNs_1-264.mp4",
+            "type": "video/mp4",
+            "size": 20079494,
+            "folderDate": "2026-11-05"
+        }
+    ],
+    "baseCaption": "Upgrade gym Anda dengan equipment yang mendukung kebutuhan latihan member.\n\nPemilihan strength equipment yang tepat membantu menghadirkan variasi latihan, mengoptimalkan area gym, dan meningkatkan kualitas fasilitas secara keseluruhan. Mulailah dari memahami kebutuhan member dan konsep bisnis yang ingin Anda bangun.\n\nSedang mencari alat fitness untuk gym baru atau upgrade? Hubungi Realleader Indonesia untuk konsultasi.\n\nRealleader Indonesia\nbuilttoperform\nd'Arcici Plaza GF.11, Jl. Letjen Suprapto No.62, Cempaka Putih Barat, Kec. Cempaka Putih, Jakarta Pusat, DKI Jakarta 10520",
+    "baseHashtags": [
+        "#AlatFitness",
+        "#AlatGym",
+        "#StrengthEquipment",
+        "#GymEquipment",
+        "#Realleader"
+    ],
+    "platformOverrides": {
+        "threads": {
+            "caption": "Upgrade gym Anda dengan equipment yang mendukung kebutuhan latihan member.\n\nPemilihan strength equipment yang tepat membantu menghadirkan variasi latihan, mengoptimalkan area gym, dan meningkatkan kualitas fasilitas secara keseluruhan. Mulailah dari memahami kebutuhan member dan konsep bisnis yang ingin Anda bangun.\n\nSedang mencari alat fitness untuk gym baru atau upgrade? Hubungi Realleader Indonesia untuk konsultasi.",
+            "hashtags": []
+        }
+    },
+    "status": "scheduled"
+}

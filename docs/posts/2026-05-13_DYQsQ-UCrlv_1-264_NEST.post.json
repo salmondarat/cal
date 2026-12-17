@@ -1,0 +1,36 @@
+{
+    "id": "rl-025",
+    "title": "Standar profesional harus terasa saat alat digunakan, bukan hanya terlihat di katalog.",
+    "campaignName": "nodes_campaign",
+    "scheduledDate": "2026-12-03",
+    "scheduledTime": "08:00",
+    "platforms": [
+        "instagram",
+        "threads"
+    ],
+    "format": "video",
+    "media": [
+        {
+            "name": "2026-05-13_DYQsQ-UCrlv_1-264_NEST.mp4",
+            "type": "video/mp4",
+            "size": 27094011,
+            "libraryRootId": "a393f96aa0",
+            "libraryPath": "2026-05-13_DYQsQ-UCrlv_1-264_NEST.mp4"
+        }
+    ],
+    "baseCaption": "Standar profesional harus terasa saat alat digunakan, bukan hanya terlihat di katalog.\n\nEquipment untuk fasilitas komersial perlu mempertimbangkan kualitas konstruksi, kestabilan, dan konsistensi performa dalam penggunaan rutin. Hal ini penting agar fasilitas dapat memberikan pengalaman latihan yang baik bagi member.\n\nBangun gym dengan perencanaan equipment yang matang. Hubungi Realleader Indonesia untuk konsultasi kebutuhan alat fitness komersial.\n\nRealleader Indonesia\nbuilttoperform\nd'Arcici Plaza GF.11, Jl. Letjen Suprapto No.62, Cempaka Putih Barat, Kec. Cempaka Putih, Jakarta Pusat, DKI Jakarta 10520",
+    "baseHashtags": [
+        "#AlatFitness",
+        "#AlatGym",
+        "#CommercialGym",
+        "#GymEquipment",
+        "#Realleader"
+    ],
+    "platformOverrides": {
+        "threads": {
+            "caption": "Standar profesional harus terasa saat alat digunakan, bukan hanya terlihat di katalog.\n\nEquipment untuk fasilitas komersial perlu mempertimbangkan kualitas konstruksi, kestabilan, dan konsistensi performa dalam penggunaan rutin. Hal ini penting agar fasilitas dapat memberikan pengalaman latihan yang baik bagi member.\n\nBangun gym dengan perencanaan equipment yang matang. Hubungi Realleader Indonesia untuk konsultasi kebutuhan alat fitness komersial.",
+            "hashtags": []
+        }
+    },
+    "status": "scheduled"
+}

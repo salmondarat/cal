@@ -1,0 +1,36 @@
+{
+    "id": "rl-022",
+    "title": "Pilih alat kardio yang mendukung kebutuhan operasional gym.",
+    "campaignName": "nodes_campaign",
+    "scheduledDate": "2026-11-30",
+    "scheduledTime": "08:00",
+    "platforms": [
+        "instagram",
+        "threads"
+    ],
+    "format": "video",
+    "media": [
+        {
+            "name": "2026-04-30_DXvGGmBxaud_1-264.mp4",
+            "type": "video/mp4",
+            "size": 11182394,
+            "libraryRootId": "a393f96aa0",
+            "libraryPath": "2026-04-30_DXvGGmBxaud_1-264.mp4"
+        }
+    ],
+    "baseCaption": "Pilih alat kardio yang mendukung kebutuhan operasional gym.\n\nSejumlah mesin kardio Realleader dirancang dengan sistem self-powered sehingga tidak bergantung pada stopkontak untuk pengoperasian unit. Selain mempertimbangkan performa latihan, pemilik gym juga dapat memperhatikan fleksibilitas penempatan dan efisiensi penggunaan ruang.\n\nIngin upgrade area cardio? Hubungi Realleader Indonesia untuk mengetahui pilihan mesin yang sesuai dengan fasilitas Anda.\n\nRealleader Indonesia\nbuilttoperform\nd'Arcici Plaza GF.11, Jl. Letjen Suprapto No.62, Cempaka Putih Barat, Kec. Cempaka Putih, Jakarta Pusat, DKI Jakarta 10520",
+    "baseHashtags": [
+        "#AlatKardio",
+        "#AlatGym",
+        "#GymEquipment",
+        "#Treadmill",
+        "#Realleader"
+    ],
+    "platformOverrides": {
+        "threads": {
+            "caption": "Pilih alat kardio yang mendukung kebutuhan operasional gym.\n\nSejumlah mesin kardio Realleader dirancang dengan sistem self-powered sehingga tidak bergantung pada stopkontak untuk pengoperasian unit. Selain mempertimbangkan performa latihan, pemilik gym juga dapat memperhatikan fleksibilitas penempatan dan efisiensi penggunaan ruang.\n\nIngin upgrade area cardio? Hubungi Realleader Indonesia untuk mengetahui pilihan mesin yang sesuai dengan fasilitas Anda.",
+            "hashtags": []
+        }
+    },
+    "status": "scheduled"
+}

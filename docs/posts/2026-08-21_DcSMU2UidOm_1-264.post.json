@@ -1,0 +1,36 @@
+{
+    "id": "rl-055",
+    "title": "Bangun area strength training yang dirancang untuk penggunaan harian.",
+    "campaignName": "nodes_campaign",
+    "scheduledDate": "2027-01-02",
+    "scheduledTime": "08:00",
+    "platforms": [
+        "instagram",
+        "threads"
+    ],
+    "format": "video",
+    "media": [
+        {
+            "name": "2026-08-21_DcSMU2UidOm_1-264.mp4",
+            "type": "video/mp4",
+            "size": 27494583,
+            "libraryRootId": "a393f96aa0",
+            "libraryPath": "2026-08-21_DcSMU2UidOm_1-264.mp4"
+        }
+    ],
+    "baseCaption": "Bangun area strength training yang dirancang untuk penggunaan harian.\n\nEquipment Realleader dikembangkan dengan mempertimbangkan pola latihan nyata, jalur gerak biomekanis, rentang pengaturan untuk berbagai postur, serta konstruksi rangka yang kokoh. Bantalan dan bagian kontak juga berperan menjaga kenyamanan selama sesi latihan.\n\nSedang merencanakan gym baru atau mengembangkan fasilitas yang sudah ada? Kirim pesan kepada Realleader Indonesia untuk membahas proyek gym Anda.\n\nRealleader Indonesia\nbuilttoperform\nd'Arcici Plaza GF.11, Jl. Letjen Suprapto No.62, Cempaka Putih Barat, Kec. Cempaka Putih, Jakarta Pusat, DKI Jakarta 10520",
+    "baseHashtags": [
+        "#AlatFitness",
+        "#AlatGym",
+        "#CommercialGym",
+        "#StrengthEquipment",
+        "#Realleader"
+    ],
+    "platformOverrides": {
+        "threads": {
+            "caption": "Bangun area strength training yang dirancang untuk penggunaan harian.\n\nEquipment Realleader dikembangkan dengan mempertimbangkan pola latihan nyata, jalur gerak biomekanis, rentang pengaturan untuk berbagai postur, serta konstruksi rangka yang kokoh. Bantalan dan bagian kontak juga berperan menjaga kenyamanan selama sesi latihan.\n\nSedang merencanakan gym baru atau mengembangkan fasilitas yang sudah ada? Kirim pesan kepada Realleader Indonesia untuk membahas proyek gym Anda.",
+            "hashtags": []
+        }
+    },
+    "status": "scheduled"
+}

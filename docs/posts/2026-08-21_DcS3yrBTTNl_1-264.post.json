@@ -1,0 +1,36 @@
+{
+    "id": "rl-054",
+    "title": "Latihan dada membutuhkan kontrol, bukan sekadar beban berat.",
+    "campaignName": "nodes_campaign",
+    "scheduledDate": "2027-01-01",
+    "scheduledTime": "08:00",
+    "platforms": [
+        "instagram",
+        "threads"
+    ],
+    "format": "video",
+    "media": [
+        {
+            "name": "2026-08-21_DcS3yrBTTNl_1-264.mp4",
+            "type": "video/mp4",
+            "size": 41274304,
+            "libraryRootId": "a393f96aa0",
+            "libraryPath": "2026-08-21_DcS3yrBTTNl_1-264.mp4"
+        }
+    ],
+    "baseCaption": "Latihan dada membutuhkan kontrol, bukan sekadar beban berat.\n\nStabilitas mesin, pengaturan posisi, dan gerakan yang terkontrol membantu pengguna mengeksekusi setiap repetisi dengan lebih terarah. Detail ini penting untuk mendukung pengalaman latihan yang konsisten bagi berbagai tipe member.\n\nIngin melengkapi area chest training gym Anda? Hubungi Realleader Indonesia untuk informasi equipment Realleader.\n\nRealleader Indonesia\nbuilttoperform\nd'Arcici Plaza GF.11, Jl. Letjen Suprapto No.62, Cempaka Putih Barat, Kec. Cempaka Putih, Jakarta Pusat, DKI Jakarta 10520",
+    "baseHashtags": [
+        "#ChestPress",
+        "#AlatGym",
+        "#AlatFitness",
+        "#StrengthTraining",
+        "#Realleader"
+    ],
+    "platformOverrides": {
+        "threads": {
+            "caption": "Latihan dada membutuhkan kontrol, bukan sekadar beban berat.\n\nStabilitas mesin, pengaturan posisi, dan gerakan yang terkontrol membantu pengguna mengeksekusi setiap repetisi dengan lebih terarah. Detail ini penting untuk mendukung pengalaman latihan yang konsisten bagi berbagai tipe member.\n\nIngin melengkapi area chest training gym Anda? Hubungi Realleader Indonesia untuk informasi equipment Realleader.",
+            "hashtags": []
+        }
+    },
+    "status": "scheduled"
+}

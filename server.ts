@@ -20,6 +20,7 @@ import { router as fsRouter } from './server/fs.ts';
 import { router as apiRouter } from './server/api.ts';
 import { router as publicMediaRouter, publicBaseUrl } from './server/public-media.ts';
 import { router as postsApiRouter } from './server/posts-api.ts';
+import { router as workspaceApiRouter } from './server/workspace/api.ts';
 import { startScheduler } from './server/publisher.ts';
 import { localZone } from './server/posts.ts';
 
@@ -40,6 +41,7 @@ app.use(fsRouter);
 app.use(apiRouter);
 app.use(publicMediaRouter);
 app.use(postsApiRouter);
+app.use(workspaceApiRouter);
 
 if (process.env.MEDIA_NO_LISTEN !== '1') {
   app.listen(PORT, () => {

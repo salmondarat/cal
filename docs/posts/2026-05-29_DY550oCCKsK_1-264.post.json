@@ -1,0 +1,36 @@
+{
+    "id": "rl-040",
+    "title": "Tidak perlu berisik untuk terlihat kuat.",
+    "campaignName": "nodes_campaign",
+    "scheduledDate": "2026-12-18",
+    "scheduledTime": "08:00",
+    "platforms": [
+        "instagram",
+        "threads"
+    ],
+    "format": "video",
+    "media": [
+        {
+            "name": "2026-05-29_DY550oCCKsK_1-264.mp4",
+            "type": "video/mp4",
+            "size": 8295877,
+            "libraryRootId": "a393f96aa0",
+            "libraryPath": "2026-05-29_DY550oCCKsK_1-264.mp4"
+        }
+    ],
+    "baseCaption": "Tidak perlu berisik untuk terlihat kuat.\n\nKesan premium di gym jarang datang dari ukuran besar atau warna mencolok. Ia datang dari mesin yang tetap diam di tempat saat dibebani, transisi pin yang mulus, dan gerakan yang tidak bergetar di ujung rentang. Pengerjaan yang memberi rasa aman biasanya membuat latihan member jadi lebih serius.\n\nIngin menaikkan rasa alat di gym Anda? Hubungi Realleader Indonesia untuk konsultasi.\n\nRealleader Indonesia\nbuilttoperform\nd'Arcici Plaza GF.11, Jl. Letjen Suprapto No.62, Cempaka Putih Barat, Kec. Cempaka Putih, Jakarta Pusat, DKI Jakarta 10520",
+    "baseHashtags": [
+        "#AlatGym",
+        "#AlatFitness",
+        "#GymDesign",
+        "#PeralatanGym",
+        "#Realleader"
+    ],
+    "platformOverrides": {
+        "threads": {
+            "caption": "Tidak perlu berisik untuk terlihat kuat.\n\nKesan premium di gym jarang datang dari ukuran besar atau warna mencolok. Ia datang dari mesin yang tetap diam di tempat saat dibebani, transisi pin yang mulus, dan gerakan yang tidak bergetar di ujung rentang. Pengerjaan yang memberi rasa aman biasanya membuat latihan member jadi lebih serius.\n\nIngin menaikkan rasa alat di gym Anda? Hubungi Realleader Indonesia untuk konsultasi.",
+            "hashtags": []
+        }
+    },
+    "status": "scheduled"
+}

@@ -1,0 +1,36 @@
+{
+    "id": "rl-053",
+    "title": "Setiap repetisi membutuhkan kombinasi kekuatan, stabilitas, dan kontrol.",
+    "campaignName": "nodes_campaign",
+    "scheduledDate": "2026-12-31",
+    "scheduledTime": "08:00",
+    "platforms": [
+        "instagram",
+        "threads"
+    ],
+    "format": "video",
+    "media": [
+        {
+            "name": "2026-08-15_DcC0DhAx13U_1-264.mp4",
+            "type": "video/mp4",
+            "size": 29749826,
+            "libraryRootId": "a393f96aa0",
+            "libraryPath": "2026-08-15_DcC0DhAx13U_1-264.mp4"
+        }
+    ],
+    "baseCaption": "Setiap repetisi membutuhkan kombinasi kekuatan, stabilitas, dan kontrol.\n\nKarakter tersebut penting dalam latihan beban, terutama saat member menggunakan intensitas yang berbeda-beda. Karena itu, pemilik gym perlu memilih equipment yang mendukung gerakan terarah dan penggunaan yang konsisten.\n\nSedang melengkapi area strength training? Hubungi Realleader Indonesia untuk konsultasi alat fitness.\n\nRealleader Indonesia\nbuilttoperform\nd'Arcici Plaza GF.11, Jl. Letjen Suprapto No.62, Cempaka Putih Barat, Kec. Cempaka Putih, Jakarta Pusat, DKI Jakarta 10520",
+    "baseHashtags": [
+        "#StrengthEquipment",
+        "#AlatGym",
+        "#AlatFitness",
+        "#GymEquipment",
+        "#Realleader"
+    ],
+    "platformOverrides": {
+        "threads": {
+            "caption": "Setiap repetisi membutuhkan kombinasi kekuatan, stabilitas, dan kontrol.\n\nKarakter tersebut penting dalam latihan beban, terutama saat member menggunakan intensitas yang berbeda-beda. Karena itu, pemilik gym perlu memilih equipment yang mendukung gerakan terarah dan penggunaan yang konsisten.\n\nSedang melengkapi area strength training? Hubungi Realleader Indonesia untuk konsultasi alat fitness.",
+            "hashtags": []
+        }
+    },
+    "status": "scheduled"
+}

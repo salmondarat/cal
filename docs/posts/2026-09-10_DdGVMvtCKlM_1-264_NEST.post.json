@@ -1,0 +1,36 @@
+{
+    "id": "rl-056",
+    "title": "Kepercayaan pada equipment dibangun melalui desain, pengujian, dan konsistensi performa.",
+    "campaignName": "nodes_campaign",
+    "scheduledDate": "2027-01-03",
+    "scheduledTime": "08:00",
+    "platforms": [
+        "instagram",
+        "threads"
+    ],
+    "format": "video",
+    "media": [
+        {
+            "name": "2026-09-10_DdGVMvtCKlM_1-264_NEST.mp4",
+            "type": "video/mp4",
+            "size": 27844361,
+            "libraryRootId": "a393f96aa0",
+            "libraryPath": "2026-09-10_DdGVMvtCKlM_1-264_NEST.mp4"
+        }
+    ],
+    "baseCaption": "Kepercayaan pada equipment dibangun melalui desain, pengujian, dan konsistensi performa.\n\nPengakuan dari atlet dan pengguna berpengalaman dapat menjadi referensi, tetapi pemilik gym tetap perlu menilai kesesuaian mesin dengan kebutuhan member, ruang, dan intensitas operasional. Pilih alat berdasarkan fungsi serta standar fasilitas yang ingin Anda bangun.\n\nHubungi Realleader Indonesia untuk konsultasi pilihan commercial gym equipment.\n\nRealleader Indonesia\nbuilttoperform\nd'Arcici Plaza GF.11, Jl. Letjen Suprapto No.62, Cempaka Putih Barat, Kec. Cempaka Putih, Jakarta Pusat, DKI Jakarta 10520",
+    "baseHashtags": [
+        "#AlatGym",
+        "#AlatFitness",
+        "#CommercialGym",
+        "#GymEquipment",
+        "#Realleader"
+    ],
+    "platformOverrides": {
+        "threads": {
+            "caption": "Kepercayaan pada equipment dibangun melalui desain, pengujian, dan konsistensi performa.\n\nPengakuan dari atlet dan pengguna berpengalaman dapat menjadi referensi, tetapi pemilik gym tetap perlu menilai kesesuaian mesin dengan kebutuhan member, ruang, dan intensitas operasional. Pilih alat berdasarkan fungsi serta standar fasilitas yang ingin Anda bangun.\n\nHubungi Realleader Indonesia untuk konsultasi pilihan commercial gym equipment.",
+            "hashtags": []
+        }
+    },
+    "status": "scheduled"
+}

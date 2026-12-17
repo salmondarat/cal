@@ -1,0 +1,36 @@
+{
+    "id": "rl-013",
+    "title": "Area lower body yang profesional perlu lebih dari sekadar banyak pilihan mesin.",
+    "campaignName": "nodes_campaign",
+    "scheduledDate": "2026-11-21",
+    "scheduledTime": "08:00",
+    "platforms": [
+        "instagram",
+        "threads"
+    ],
+    "format": "video",
+    "media": [
+        {
+            "name": "2026-02-24_DVH5JHqka4o_1-264.mp4",
+            "type": "video/mp4",
+            "size": 34743836,
+            "libraryRootId": "a393f96aa0",
+            "libraryPath": "2026-02-24_DVH5JHqka4o_1-264.mp4"
+        }
+    ],
+    "baseCaption": "Area lower body yang profesional perlu lebih dari sekadar banyak pilihan mesin.\n\nPengaturan yang mudah, posisi latihan yang sesuai, dan gerakan yang stabil membantu member berlatih dengan lebih percaya diri. Kombinasi alat lower body yang tepat juga membuat gym mampu melayani kebutuhan latihan yang lebih beragam.\n\nIngin menyusun zona kaki yang efektif? Hubungi Realleader Indonesia untuk rekomendasi equipment sesuai kebutuhan gym Anda.\n\nRealleader Indonesia\nbuilttoperform\nd'Arcici Plaza GF.11, Jl. Letjen Suprapto No.62, Cempaka Putih Barat, Kec. Cempaka Putih, Jakarta Pusat, DKI Jakarta 10520",
+    "baseHashtags": [
+        "#AlatLegDay",
+        "#AlatGym",
+        "#LegEquipment",
+        "#AlatFitness",
+        "#Realleader"
+    ],
+    "platformOverrides": {
+        "threads": {
+            "caption": "Area lower body yang profesional perlu lebih dari sekadar banyak pilihan mesin.\n\nPengaturan yang mudah, posisi latihan yang sesuai, dan gerakan yang stabil membantu member berlatih dengan lebih percaya diri. Kombinasi alat lower body yang tepat juga membuat gym mampu melayani kebutuhan latihan yang lebih beragam.\n\nIngin menyusun zona kaki yang efektif? Hubungi Realleader Indonesia untuk rekomendasi equipment sesuai kebutuhan gym Anda.",
+            "hashtags": []
+        }
+    },
+    "status": "scheduled"
+}

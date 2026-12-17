@@ -11,7 +11,7 @@ what happens on each important request. For provider specifics see
 | Process | Entry | Default port | Responsibility |
 | --- | --- | --- | --- |
 | Frontend | `index.html` → `src/main.tsx` → `src/App.tsx` | `3000` | React SPA, all planning UI, localStorage posts |
-| Backend | `server.ts` (`tsx watch`) | `8787` (`OAUTH_SERVER_PORT`) | Secrets, OAuth, token refresh, verification, media disk |
+| Backend | `server.ts` (`tsx watch`) | `8787` (`OAUTH_SERVER_PORT`) | Secrets, OAuth, token refresh, verification, media disk, workspace store |
 
 The browser only talks to **port 3000**. Vite proxies three prefixes to the
 backend (`vite.config.ts`):
@@ -240,6 +240,56 @@ imported roots from `GET /api/library/roots` and can only read roots under
 loopback-only, and remote devices contribute media through the import path
 rather than by browsing someone else's disk.
 
+### 3.8 Workspace store and API
+
+Every planning module (notes, tasks, projects, planner, calendar, search,
+booking) reads and writes one JSON store that the backend owns:
+
+```
+<DATA_DIR>/workspace/workspace.json          the snapshot
+<DATA_DIR>/workspace/backups/                backup files (see 04 §2)
+```
+
+`server/workspace/store.ts` loads the snapshot once, serves reads from memory,
+and funnels every mutation through one promise queue. A mutation clones the
+snapshot, runs the caller's mutator, bumps the global `revision` and `savedAt`,
+then persists atomically (temp file → `fsync` → `rename` in the same directory).
+An interrupted write leaves the previous valid file and no partial store.
+
+Schema reconciliation happens on the first load (`server/workspace/migrations.ts`):
+
+- older store → copy it to `backups/pre-migrate-v<N>-<timestamp>.json`, run the
+  forward migrations in order, write the new version back (idempotent on the
+  next restart);
+- newer store → open read-only; `isReadOnly()` is true and every write throws
+  `WorkspaceReadOnlyError`, so a newer build's data is never rewritten;
+- unparseable store → also read-only, and the file is left byte-identical.
+
+Routes, all mounted behind the password gate (see `server/workspace/api.ts`):
+
+| Route | Purpose |
+| --- | --- |
+| `GET /api/workspace` | whole snapshot plus `readOnly` / `readOnlyReason` |
+| `GET /api/workspace/entities/:type` | one collection (`notes`, `tasks`, …) |
+| `POST /api/workspace/entities/:type` | create; the server assigns `id`, `type`, `revision: 1`, `createdAt`, `updatedAt` |
+| `PATCH /api/workspace/entities/:type/:id` | edit; requires `baseRevision` |
+| `DELETE /api/workspace/entities/:type/:id` | soft delete; `?purge=true` removes permanently |
+| `GET /api/workspace/entities/settings` | the single settings entity |
+| `PATCH /api/workspace/entities/settings/settings` | edit settings; requires `baseRevision` |
+
+Revision rules: `revision` starts at 1 and increases by one on every accepted
+write. `PATCH` and `DELETE` must send the revision the client read —
+`baseRevision` in the JSON body, or `?baseRevision=` for `DELETE`. A mismatch
+returns `409` with `current` (the server's entity) so the client can merge
+instead of clobbering. `id`, `type`, `revision`, `createdAt` and `updatedAt` are
+stripped from client bodies, so an id or timestamp cannot be forged. A mutator
+that throws mid-write (404 for a missing entity, 409 for a stale revision)
+aborts before anything is persisted, so a failed request never bumps the store.
+
+Entity ids are `<type>-<base36 timestamp>-<random hex>`; the type → collection
+map lives in `server/workspace/entities.ts` and is keyed by the same names the
+client uses.
+
 ---
 
 ## 4. Design constraints and invariants
@@ -253,6 +303,11 @@ rather than by browsing someone else's disk.
 - **State split.** The schedule and its delivery state live on the backend
   (`<DATA_DIR>/posts.json`); the browser keeps a localStorage mirror and owns
   pure UI state. Tokens and media live on the backend. There is no database.
+- **Workspace state is one versioned document, not many rows.** Notes, tasks,
+  projects, planner blocks, events and bookings live in a single
+  `<DATA_DIR>/workspace/workspace.json` snapshot written atomically. Entities
+  are separate arrays inside it, so any cross-entity edit is one atomic write
+  and links are derived from the arrays rather than stored twice.
 - **OAuth state is single-use and durable.** Generated with `crypto.randomBytes(16)`,
   stored in a `Map` and mirrored to `.secrets/oauth-states.json` so `tsx watch`
   restarts do not break an in-flight flow.

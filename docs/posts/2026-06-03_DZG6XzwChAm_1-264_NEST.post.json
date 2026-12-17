@@ -1,0 +1,36 @@
+{
+    "id": "rl-044",
+    "title": "Mesin yang tenang biasanya justru yang paling berat bekerja.",
+    "campaignName": "nodes_campaign",
+    "scheduledDate": "2026-12-22",
+    "scheduledTime": "08:00",
+    "platforms": [
+        "instagram",
+        "threads"
+    ],
+    "format": "video",
+    "media": [
+        {
+            "name": "2026-06-03_DZG6XzwChAm_1-264_NEST.mp4",
+            "type": "video/mp4",
+            "size": 27707308,
+            "libraryRootId": "a393f96aa0",
+            "libraryPath": "2026-06-03_DZG6XzwChAm_1-264_NEST.mp4"
+        }
+    ],
+    "baseCaption": "Mesin yang tenang biasanya justru yang paling berat bekerja.\n\nDi lantai gym, alat yang bergetar, berdecit, atau terasa goyang cepat kehilangan kepercayaan member. Performa tinggi yang dibungkus tampilan tenang membuat sesi latihan terasa rapi dan aman, terutama pada jam sibuk ketika satu unit dipakai bergantian puluhan orang. Fasilitas kelas atas biasanya mencari itu: tidak mencolok, tapi tidak pernah menjadi masalah.\n\nSedang menyusun lini premium untuk gym Anda? Hubungi Realleader Indonesia untuk diskusi pilihan unit.\n\nRealleader Indonesia\nbuilttoperform\nd'Arcici Plaza GF.11, Jl. Letjen Suprapto No.62, Cempaka Putih Barat, Kec. Cempaka Putih, Jakarta Pusat, DKI Jakarta 10520",
+    "baseHashtags": [
+        "#AlatFitness",
+        "#AlatGym",
+        "#GymEquipment",
+        "#CommercialGym",
+        "#Realleader"
+    ],
+    "platformOverrides": {
+        "threads": {
+            "caption": "Mesin yang tenang biasanya justru yang paling berat bekerja.\n\nAlat yang bergetar, berdecit, atau terasa goyang cepat kehilangan kepercayaan member. Performa tinggi dalam tampilan tenang membuat sesi latihan terasa rapi dan aman, terutama pada jam sibuk ketika satu unit dipakai bergantian puluhan orang.\n\nSedang menyusun lini premium untuk gym Anda? Hubungi Realleader Indonesia untuk diskusi pilihan unit.",
+            "hashtags": []
+        }
+    },
+    "status": "scheduled"
+}

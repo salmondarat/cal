@@ -1,0 +1,36 @@
+{
+    "id": "rl-050",
+    "title": "Mesin yang mengikuti gerak alami tubuh membantu latihan terasa lebih terarah.",
+    "campaignName": "nodes_campaign",
+    "scheduledDate": "2026-12-28",
+    "scheduledTime": "08:00",
+    "platforms": [
+        "instagram",
+        "threads"
+    ],
+    "format": "video",
+    "media": [
+        {
+            "name": "2026-06-23_DZ6WAXIibrg_1-264.mp4",
+            "type": "video/mp4",
+            "size": 8812650,
+            "libraryRootId": "a393f96aa0",
+            "libraryPath": "2026-06-23_DZ6WAXIibrg_1-264.mp4"
+        }
+    ],
+    "baseCaption": "Mesin yang mengikuti gerak alami tubuh membantu latihan terasa lebih terarah.\n\nKontur struktur dan posisi kontak yang dirancang dengan mempertimbangkan postur dapat membantu pengguna bergerak dengan lebih nyaman. Saat memilih alat gym, perhatikan kesesuaian jalur gerak, dukungan tubuh, dan rentang gerak yang tersedia.\n\nSedang menyusun area strength training? Konsultasikan kebutuhan equipment Anda bersama Realleader Indonesia.\n\nRealleader Indonesia\nbuilttoperform\nd'Arcici Plaza GF.11, Jl. Letjen Suprapto No.62, Cempaka Putih Barat, Kec. Cempaka Putih, Jakarta Pusat, DKI Jakarta 10520",
+    "baseHashtags": [
+        "#AlatGym",
+        "#AlatFitness",
+        "#StrengthTraining",
+        "#PeralatanGym",
+        "#Realleader"
+    ],
+    "platformOverrides": {
+        "threads": {
+            "caption": "Mesin yang mengikuti gerak alami tubuh membantu latihan terasa lebih terarah.\n\nKontur struktur dan posisi kontak yang dirancang dengan mempertimbangkan postur dapat membantu pengguna bergerak dengan lebih nyaman. Saat memilih alat gym, perhatikan kesesuaian jalur gerak, dukungan tubuh, dan rentang gerak yang tersedia.\n\nSedang menyusun area strength training? Konsultasikan kebutuhan equipment Anda bersama Realleader Indonesia.",
+            "hashtags": []
+        }
+    },
+    "status": "scheduled"
+}

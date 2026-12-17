@@ -1,0 +1,36 @@
+{
+    "id": "rl-028",
+    "title": "Detail yang dilewatkan hari ini jadi komplain bulan depan.",
+    "campaignName": "nodes_campaign",
+    "scheduledDate": "2026-12-06",
+    "scheduledTime": "08:00",
+    "platforms": [
+        "instagram",
+        "threads"
+    ],
+    "format": "video",
+    "media": [
+        {
+            "name": "2026-05-19_DYg6j1eimGG_1-264_NEST.mp4",
+            "type": "video/mp4",
+            "size": 24215210,
+            "libraryRootId": "a393f96aa0",
+            "libraryPath": "2026-05-19_DYg6j1eimGG_1-264_NEST.mp4"
+        }
+    ],
+    "baseCaption": "Detail yang dilewatkan hari ini jadi komplain bulan depan.\n\nBusa dudukan, grip pegangan, titik tumpu, dan sambungan rangka adalah bagian yang paling sering disentuh sekaligus paling cepat menunjukkan kualitas. Selama komponen itu stabil, alat tetap nyaman dipakai member dengan postur yang berbeda-beda. Saat diabaikan, yang menanggung adalah biaya servis dan unit yang berhenti dipakai.\n\nSebelum menghitung anggaran alat, mari urutkan mana yang benar-benar penting. Hubungi Realleader Indonesia untuk konsultasi.\n\nRealleader Indonesia\nbuilttoperform\nd'Arcici Plaza GF.11, Jl. Letjen Suprapto No.62, Cempaka Putih Barat, Kec. Cempaka Putih, Jakarta Pusat, DKI Jakarta 10520",
+    "baseHashtags": [
+        "#AlatGym",
+        "#AlatFitness",
+        "#PeralatanGym",
+        "#GymEquipment",
+        "#Realleader"
+    ],
+    "platformOverrides": {
+        "threads": {
+            "caption": "Detail yang dilewatkan hari ini jadi komplain bulan depan.\n\nBusa dudukan, grip pegangan, titik tumpu, dan sambungan rangka adalah bagian yang paling sering disentuh sekaligus paling cepat menunjukkan kualitas. Yang menanggung kalau diabaikan: biaya servis dan unit yang berhenti dipakai.\n\nSebelum menghitung anggaran alat, mari urutkan mana yang benar-benar penting. Hubungi Realleader Indonesia untuk konsultasi.",
+            "hashtags": []
+        }
+    },
+    "status": "scheduled"
+}

@@ -2,6 +2,8 @@
 
 Scope: shared TypeScript contracts, every persistence layer, media API payloads,
 and the lifecycle of media URLs. Code: `src/types/index.ts`,
+`src/types/workspace.ts`, `src/workspace/dates.ts`, `src/workspace/recurrence.ts`,
+`server/workspace/{store,migrations,backups,entities,api,links}.ts`,
 `src/utils/mediaStorage.ts`, `src/utils/mediaUtils.ts`, `server.ts` media section.
 
 ---
@@ -108,6 +110,8 @@ Status semantics:
 | Data | Primary store | Fallback | Survives reload | Survives backend restart | Shared across browsers |
 | --- | --- | --- | --- | --- | --- |
 | Scheduled posts + delivery state | `<DATA_DIR>/posts.json` | browser `localStorage` mirror | Yes | Yes | Yes (same backend) |
+| Workspace entities + settings | `<DATA_DIR>/workspace/workspace.json` | — | Yes | Yes | Yes (same backend) |
+| Workspace backups | `<DATA_DIR>/workspace/backups/*.json` | — | Yes | Yes | Yes (same backend) |
 | Media (backend up) | Disk date folders | — | Yes | Yes | Yes |
 | Media (backend down) | IndexedDB | localStorage metadata only | Yes* | — | No |
 | OAuth tokens | `.secrets/connections.json` | — | Yes | Yes | Only through the same backend |
@@ -120,6 +124,66 @@ The browser is a **mirror** of the schedule, not the source of truth. On load it
 asks `GET /api/posts`; if the backend has no posts but the browser has some,
 they are pushed up with `POST /api/posts/sync`. The backend wins when both
 exist.
+
+### Workspace store
+
+The planning modules share one server-owned JSON document instead of a table
+per entity.
+
+| Item | Value |
+| --- | --- |
+| Snapshot file | `<DATA_DIR>/workspace/workspace.json` |
+| Backups | `<DATA_DIR>/workspace/backups/` |
+| Schema version | `WORKSPACE_SCHEMA_VERSION` in `server/workspace/store.ts` (currently `1`) |
+| Write path | clone snapshot → mutate → bump `revision`/`savedAt` → temp file → `fsync` → `rename` |
+| Concurrency | one promise queue; mutations never interleave |
+| Backup naming | `<label>-<timestamp>.json`, e.g. `auto-2026-11-15T08-30-00-123Z.json` |
+
+- **Atomic writes.** `writeSnapshotAtomic` writes a hidden temp file in the same
+  directory, fsyncs it, then renames over `workspace.json`. A crash before the
+  rename leaves the previous file and no half-written store; leftover temp files
+  are ignored by the loader.
+- **Migrations.** `server/workspace/migrations.ts` holds the ordered forward
+  chain (`WORKSPACE_MIGRATIONS`). On first load, an older snapshot is copied to
+  `backups/pre-migrate-v<N>-<timestamp>.json`, migrated in ascending order, and
+  written back. A restart at the current version runs nothing, so migrations are
+  idempotent.
+- **Read-only guard.** A snapshot whose `schemaVersion` is newer than this
+  build, or a file that cannot be parsed, is loaded read-only: reads work,
+  `isReadOnly()` is true, `readOnlyReason()` explains why, and every write
+  throws `WorkspaceReadOnlyError` (routes answer `503` with `readOnly: true`).
+  The file is never rewritten.
+- **Backups and retention.** `createBackup` copies the snapshot and, when given
+  a `retention` limit, rotates the automatic backups (`auto-…`) so only the
+  newest N remain. Safety copies (`pre-migrate-…`, `manual`, and later
+  `pre-import` / `pre-restore`) are exempt, because they exist to undo a
+  destructive operation. `listBackups` returns entries newest first; filenames
+  that do not match `<label>-<timestamp>.json` are ignored.
+- **Links are derived.** `server/workspace/links.ts` builds the link list and
+  the `toType:toId` index from the entity arrays on load; nothing stores a
+  backlink, so an edit cannot leave a stale one behind.
+
+### HTTP surface and revision rules
+
+| Route | Behaviour |
+| --- | --- |
+| `GET /api/workspace` | `WorkspaceSnapshot` plus `readOnly` and `readOnlyReason` |
+| `GET /api/workspace/entities/:type` | one collection; `settings` returns the settings entity |
+| `POST /api/workspace/entities/:type` | `201` with the created entity; server owns `id`/`type`/`revision`/timestamps |
+| `PATCH /api/workspace/entities/:type/:id` | `200` with the updated entity; `409` + `current` on a stale `baseRevision` |
+| `DELETE /api/workspace/entities/:type/:id` | soft delete (`archivedAt`); `?purge=true` removes permanently |
+| `GET /api/workspace/entities/settings` | the settings entity |
+| `PATCH /api/workspace/entities/settings/settings` | settings edit under the same `baseRevision` guard |
+
+- `baseRevision` is required for `PATCH` and `DELETE` (JSON body, or
+  `?baseRevision=` for `DELETE`); a missing value is a `400`, not a silent
+  overwrite.
+- A mismatch returns `409` with `current`, the server's entity, so the client
+  can keep either version (multi-tab conflict handling).
+- Routes throw `EntityNotFoundError` / `EntityConflictError` **inside** the
+  store mutation; the store aborts before writing, so a failed request never
+  bumps the global revision.
+- A write to a read-only store returns `503` with `{ error, readOnly: true }`.
 
 ### localStorage keys
 
@@ -173,6 +237,11 @@ All are git-ignored (`.gitignore` lists `.secrets/`). See
   library-roots.json          ← indexed folders
   posts.json                  ← the live schedule
   logs/publish.jsonl          ← publish audit trail
+  workspace/
+    workspace.json            ← all workspace entities + settings
+    backups/
+      auto-2026-11-15T08-30-00-123Z.json
+      pre-migrate-v0-2026-11-15T08-30-00-123Z.json
 ```
 
 - `DATA_DIR` = `RELATE_DATA_DIR` (resolved against the backend's cwd) or the
@@ -182,6 +251,11 @@ All are git-ignored (`.gitignore` lists `.secrets/`). See
   `~/AppData/Local/RelateSocial` tree was migrated and left as a symlink.
 - Only folders matching `^\d{4}-\d{2}-\d{2}$` are visible to the API. Other
   folders are ignored, never deleted.
+- The date folder is the **server's local date** (`getFullYear`/`getMonth`/
+  `getDate`), not a UTC date: inline media from `POST /api/posts` lands in
+  `<DATA_DIR>/media/<local date>/`. Tests and scripts must compare against the
+  same local-date convention (`localDateString`), not
+  `toISOString().slice(0, 10)`.
 - Allowed extensions: `.jpg .jpeg .png .webp .gif .mp4 .webm .mov`.
 - Per-file limit: 1,073,741,824 bytes (1 GB). There is **no total quota** on
   the server. The UI shows "Media on this machine" with stored bytes plus the
@@ -377,3 +451,442 @@ Failure behaviour:
 - Deleting media does not clean up posts that reference it.
 - Clearing the library deletes every server file under valid date folders,
   regardless of which posts use them.
+
+---
+
+## 8. Workspace entity model
+
+The planning modules share one contract file, `src/types/workspace.ts`. The
+social types in `src/types/index.ts` are unchanged: a social post stays
+authoritative in `posts.json` and the workspace only carries a `post-link`
+entity that points at it.
+
+### 8.1 Entity base
+
+```ts
+interface EntityBase<T extends EntityType> {
+  id: string;               // <type>-<timestamp>-<random>
+  type: T;                  // entity type literal
+  revision: number;         // 1 on create, +1 on every accepted write
+  createdAt: IsoDateTime;   // ISO 8601 UTC
+  updatedAt: IsoDateTime;   // ISO 8601 UTC
+  archivedAt?: IsoDateTime; // soft delete; unset means active
+}
+```
+
+- `revision` is the optimistic-concurrency token. A write carries the revision
+  it was based on; a mismatch is rejected instead of overwriting newer content.
+- `archivedAt` is always a soft delete. Restoring clears it; `?purge=true` on
+  the delete route removes the entity permanently.
+
+### 8.2 Entity types
+
+| `type` | Entity | Collection key | Owns |
+| --- | --- | --- | --- |
+| `note` | `NoteEntity` | `notes` | page-tree position, tags, attached dates |
+| `block` | `BlockEntity` | `blocks` | one editor block inside a note |
+| `task` | `TaskEntity` | `tasks` | status, priority, due date/time, subtasks, recurrence, `projectId` |
+| `project` | `ProjectEntity` | `projects` | status, health override, dates, linked `taskIds`/`noteIds` |
+| `milestone` | `MilestoneEntity` | `milestones` | due date and completion inside a project |
+| `event` | `EventEntity` | `events` | personal calendar event and its links |
+| `block-time` | `PlannerBlockEntity` | `plannerBlocks` | planner time block and one optional linked entity |
+| `booking` | `BookingEntity` | `bookings` | booked slot, visitor fields, linked calendar event |
+| `availability` | `AvailabilityEntity` | `availabilities` | windows, overrides, buffers, public token hash |
+| `post-link` | `PostLinkEntity` | `postLinks` | workspace metadata for one `posts.json` post |
+| `settings` | `SettingsEntity` | — (`snapshot.settings`) | workspace preferences |
+
+`EntityType` includes `settings` as well. Settings are addressed like an
+entity for revisions and search but stored once, not in a collection.
+
+### 8.3 Notes and blocks
+
+```ts
+interface NoteEntity extends EntityBase<'note'> {
+  title: string;
+  parentId: string | null;   // null = root page
+  order: number;             // sibling order inside parentId
+  tags: string[];
+  pinned: boolean;
+  dateKeys: LocalDateKey[];  // days this note is attached to (reviews, day notes)
+}
+
+type BlockType =
+  | 'paragraph' | 'heading' | 'list' | 'todo'
+  | 'quote' | 'code' | 'callout' | 'divider';
+
+type ListStyle = 'bullet' | 'numbered';
+
+interface BlockEntity extends EntityBase<'block'> {
+  noteId: string;
+  blockType: BlockType;
+  text: string;
+  headingLevel: 1 | 2 | 3;   // headings only
+  checked: boolean;          // to-do only
+  listStyle: ListStyle;      // list only
+  indent: number;            // nesting depth, 0 = top level
+  language: string;          // code fence language, '' otherwise
+  linkedNoteIds: string[];   // internal page links normalized to note ids
+  order: number;             // position inside the note
+}
+```
+
+A page's content is its `blocks` sorted by `order`; the tree is
+`parentId` + `order`. Nothing stores a child list, so a move is one field edit.
+
+### 8.4 Tasks and recurrence
+
+```ts
+type TaskStatus = 'todo' | 'in-progress' | 'done' | 'cancelled';
+type TaskPriority = 'none' | 'low' | 'medium' | 'high' | 'urgent';
+
+interface Subtask {
+  id: string;
+  title: string;
+  done: boolean;
+  createdAt: IsoDateTime;
+  completedAt: IsoDateTime | null;
+}
+
+type RecurrenceRule =
+  | { frequency: 'daily'; interval?: number }
+  | { frequency: 'weekly'; interval?: number; weekdays?: number[] }
+  | { frequency: 'monthly'; interval?: number; dayOfMonth?: number };
+
+interface TaskEntity extends EntityBase<'task'> {
+  title: string;
+  description: string;
+  status: TaskStatus;
+  priority: TaskPriority;
+  tags: string[];
+  dueDate: LocalDateKey | null;   // null = unscheduled (planner backlog)
+  dueTime: LocalTimeKey | null;   // null with a date = all-day
+  projectId: string | null;
+  noteIds: string[];
+  subtasks: Subtask[];
+  recurrence: RecurrenceRule | null;
+  completedAt: IsoDateTime | null;
+  recurrenceSourceKey: string | null; // <taskId>@<YYYY-MM-DD>
+  order: number;
+}
+```
+
+- A due time without a due date is invalid, not silently repaired.
+- Subtask progress is derived (`done` / total); it is never stored on the task.
+- `recurrenceSourceKey` records the occurrence a task was spawned from, which
+  is what makes a retried completion idempotent.
+
+### 8.5 Projects and milestones
+
+```ts
+type ProjectStatus = 'planned' | 'active' | 'paused' | 'completed';
+type ProjectHealth = 'on-track' | 'at-risk' | 'off-track';
+
+interface ProjectEntity extends EntityBase<'project'> {
+  name: string;
+  description: string;
+  status: ProjectStatus;
+  startDate: LocalDateKey | null;
+  targetDate: LocalDateKey | null;
+  healthOverride: ProjectHealth | null; // null = use the derived health
+  taskIds: string[];
+  noteIds: string[];
+}
+
+interface MilestoneEntity extends EntityBase<'milestone'> {
+  projectId: string;
+  name: string;
+  dueDate: LocalDateKey | null;
+  completedAt: IsoDateTime | null;
+  order: number;
+}
+```
+
+Project progress and derived health are computed from linked tasks and
+milestones; neither is stored, so they cannot go stale.
+
+### 8.6 Calendar events and planner blocks
+
+```ts
+interface EventEntity extends EntityBase<'event'> {
+  title: string;
+  start: IsoDateTime;      // UTC instant; day boundaries for all-day events
+  end: IsoDateTime;
+  allDay: boolean;
+  location: string;
+  description: string;
+  projectId: string | null;
+  taskId: string | null;
+  noteIds: string[];
+  bookingId: string | null; // set when the event represents a booking
+}
+
+interface PlannerBlockEntity extends EntityBase<'block-time'> {
+  title: string;
+  dateKey: LocalDateKey;
+  startTime: LocalTimeKey;
+  endTime: LocalTimeKey;
+  linkedEntityType: 'task' | 'project' | 'note' | null;
+  linkedEntityId: string | null;
+}
+```
+
+A planner block is a wall-clock range on one local date; it becomes an instant
+only when something needs one. An event is always stored as instants so the
+same event renders correctly in any timezone.
+
+### 8.7 Booking and availability
+
+```ts
+type BookingStatus = 'confirmed' | 'cancelled';
+
+interface AvailabilityWindow {
+  weekday: number;      // 0 = Sunday … 6 = Saturday
+  startTime: LocalTimeKey;
+  endTime: LocalTimeKey;
+}
+
+interface AvailabilityOverride {
+  dateKey: LocalDateKey;
+  unavailable: boolean;       // true = closed all day
+  windows: AvailabilityWindow[]; // used when unavailable is false
+}
+
+interface AvailabilityEntity extends EntityBase<'availability'> {
+  ownerDisplayName: string;
+  eventTitle: string;
+  eventDescription: string;
+  timezone: TimeZoneId;        // zone the weekly windows are expressed in
+  windows: AvailabilityWindow[];
+  overrides: AvailabilityOverride[];
+  bufferBeforeMinutes: number;
+  bufferAfterMinutes: number;
+  minimumNoticeMinutes: number;
+  horizonDays: number;
+  durations: number[];         // allowed meeting lengths; ≥ 1 required to activate
+  active: boolean;
+  publicTokenHash: string | null; // SHA-256 of the booking token; the token is never stored
+}
+
+interface BookingEntity extends EntityBase<'booking'> {
+  availabilityId: string | null;
+  eventTitle: string;
+  durationMinutes: number;
+  start: IsoDateTime;
+  end: IsoDateTime;
+  visitorTimezone: TimeZoneId;
+  visitorName: string;
+  visitorEmail: string;
+  visitorNotes: string;
+  status: BookingStatus;
+  cancelledAt: IsoDateTime | null;
+  calendarEventId: string | null;
+}
+```
+
+Visitors only ever see the public projection of an availability (display name,
+event copy, durations, offered slots, and the enabled visitor fields);
+availability and bookings stay in the workspace store.
+
+### 8.8 Social post links
+
+```ts
+interface PostLinkEntity extends EntityBase<'post-link'> {
+  postId: string;             // id in <DATA_DIR>/posts.json
+  projectId: string | null;
+  noteIds: string[];
+  tags: string[];
+}
+```
+
+The calendar merges the authoritative post with this entity by `postId`.
+Publishing state is never copied into the workspace store.
+
+### 8.9 Settings, snapshot, and export
+
+```ts
+interface WorkspaceSettings {
+  ownerDisplayName: string;
+  timezone: TimeZoneId;
+  weekStartsOn: 0 | 1;            // 0 = Sunday, 1 = Monday
+  defaultModule: WorkspaceModule;
+  defaultCalendarView: CalendarView;
+  backupRetention: number;
+  bookingEnabled: boolean;
+}
+
+interface SettingsEntity extends EntityBase<'settings'>, WorkspaceSettings {}
+
+interface WorkspaceSnapshot {
+  schemaVersion: number;
+  revision: number;         // global write counter
+  savedAt: IsoDateTime;
+  settings: SettingsEntity;
+  entities: WorkspaceEntityCollections;
+}
+
+interface WorkspaceEntityCollections {
+  notes: NoteEntity[];
+  blocks: BlockEntity[];
+  tasks: TaskEntity[];
+  projects: ProjectEntity[];
+  milestones: MilestoneEntity[];
+  events: EventEntity[];
+  plannerBlocks: PlannerBlockEntity[];
+  bookings: BookingEntity[];
+  availabilities: AvailabilityEntity[];
+  postLinks: PostLinkEntity[];
+}
+```
+
+Export contracts live beside them:
+
+```ts
+interface ExportManifestFile {
+  path: string;             // workspace.json, media/<date>/<name>
+  kind: ExportFileKind;     // 'data' | 'media'
+  bytes: number;
+  sha256: string;           // lowercase hex of the file bytes
+}
+
+interface ExportManifest {
+  format: 'relate-workspace-export';
+  formatVersion: 1;
+  schemaVersion: number;
+  exportedAt: IsoDateTime;
+  includesMedia: boolean;
+  entityCounts: Record<EntityCollectionKey, number>;
+  files: ExportManifestFile[];
+}
+
+interface ExportWorkspaceFile {
+  schemaVersion: number;
+  revision: number;
+  exportedAt: IsoDateTime;
+  settings: SettingsEntity;
+  entities: WorkspaceEntityCollections;
+}
+
+interface WorkspaceExportBundle {
+  workspace: ExportWorkspaceFile;
+  manifest: ExportManifest;
+}
+```
+
+### 8.10 Links and backlinks
+
+```ts
+type LinkTargetType = EntityType | 'date';
+
+type LinkRelation =
+  | 'note-parent' | 'note-link' | 'note-date'
+  | 'project-task' | 'project-note'
+  | 'task-project' | 'task-note' | 'task-block'
+  | 'event-project' | 'event-task' | 'event-note' | 'event-booking'
+  | 'block-task' | 'block-project' | 'block-note'
+  | 'milestone-project'
+  | 'booking-event' | 'post-project' | 'post-note';
+
+interface WorkspaceLink {
+  fromType: EntityType;
+  fromId: string;
+  relation: LinkRelation;
+  toType: LinkTargetType;
+  toId: string;
+}
+
+type LinkIndex = Record<string, WorkspaceLink[]>; // key: `${toType}:${toId}`
+```
+
+Rules:
+
+- A relationship is stored on the entity that owns it — `task.projectId`,
+  `project.taskIds`, `project.noteIds`, `note.parentId`,
+  `block.linkedNoteIds`, `block-time.linkedEntityId`, `event.noteIds`.
+- Links are normalized from those fields on load into `LinkIndex`; a backlink
+  is a lookup in that index, never a second stored field.
+- Unlinking clears the owning field and leaves both entities untouched. A note
+  attached to a project stays in Notes; a task unlinked from a project stays in
+  Tasks.
+
+---
+
+## 9. Date, time, and recurrence conventions
+
+All date math lives in `src/workspace/dates.ts`; recurrence lives in
+`src/workspace/recurrence.ts`. No module reimplements either.
+
+### 9.1 The three value kinds
+
+| Type | Shape | Meaning | Example |
+| --- | --- | --- | --- |
+| `LocalDateKey` | `YYYY-MM-DD` | wall-clock day in the browser's timezone | `2026-11-15` |
+| `LocalTimeKey` | `HH:mm` | wall-clock time of day, 24h | `09:30` |
+| `IsoDateTime` | ISO 8601 UTC | a real instant, unambiguous | `2026-11-15T02:30:00.000Z` |
+
+A calendar day is **not** a UTC day. `toDateKey()` uses `getFullYear()` /
+`getMonth()` / `getDate()`, never `toISOString().slice(0, 10)`, so 23:45 local
+stays on the same day. Instants are produced only when a moment is needed
+(`combineLocalDateTime`, `localDateTimeToIso`) and read back with
+`isoToDateKey` / `isoToTimeKey`.
+
+### 9.2 All-day versus timed
+
+- A date with no time is all-day: `isAllDay(dueDate, dueTime)`.
+- A date with a time is timed: `isTimed(dueDate, dueTime)`.
+- A time without a date is invalid: `validateDueDateTime` returns
+  `"A due time needs a due date."` rather than dropping the time.
+- Calendar overlap checks only compare timed entries; an all-day entry never
+  conflicts with a timed one.
+
+### 9.3 Day arithmetic is DST-safe
+
+`addDays(key, n)` converts the key to UTC midnight, shifts by whole days, and
+formats the result back. UTC has no DST, so the next key is always the next
+calendar day:
+
+| Transition (America/New_York) | Key arithmetic | Local day length |
+| --- | --- | --- |
+| spring forward, 2026-03-08 | `addDays('2026-03-07', 1) === '2026-03-08'` | 23 h |
+| spring forward, 2026-03-08 | `addDays('2026-03-08', 1) === '2026-03-09'` | 24 h |
+| fall back, 2026-11-01 | `addDays('2026-11-01', 1) === '2026-11-02'` | 25 h |
+
+Never advance a day by adding 24 hours in milliseconds to a local instant: on
+a 23-hour day that lands on the wrong date at some wall times, and on a 25-hour
+day it repeats one. Key arithmetic makes the calendar day the unit, so that
+class of bug cannot occur. Wall-clock time also keeps its meaning: 09:30 on
+2026-03-07 is `14:30Z` (EST) and 09:30 on 2026-03-08 is `13:30Z` (EDT).
+
+### 9.4 Month and week arithmetic
+
+- `addMonths(key, n)` clamps to the target month's length:
+  `2026-01-31 + 1 = 2026-02-28`, `2024-01-31 + 1 = 2024-02-29`.
+- `addMonths` never overflows into the next month (no "February 31").
+- `monthLength(year, month)`, `startOfMonth`, `endOfMonth` handle month grids.
+- `startOfWeek(key, weekStartsOn = 1)` defaults to Monday and accepts `0` for
+  Sunday; `endOfWeek` is the matching seventh day.
+
+### 9.5 Recurrence
+
+`nextOccurrence(rule, from)` returns the first occurrence **strictly after**
+`from`:
+
+| Rule | Next occurrence |
+| --- | --- |
+| `{ frequency: 'daily', interval: n }` | `from + n` days |
+| `{ frequency: 'weekly' }` | `from + 7n` days (same weekday) |
+| `{ frequency: 'weekly', weekdays: [1, 4] }` | next Monday or Thursday inside the interval window |
+| `{ frequency: 'monthly', interval: n }` | same day `n` months later, clamped |
+| `{ frequency: 'monthly', dayOfMonth: 31 }` | 31st, clamped in short months, restored in long ones |
+
+`weekdays` uses `0 = Sunday … 6 = Saturday`. Invalid intervals, weekdays, or
+`dayOfMonth` values throw instead of producing a surprise date.
+
+Duplicate completion is prevented by an occurrence key,
+`occurrenceKey(taskId, dueDate)` → `task-1@2026-11-15`:
+
+- `planRecurrenceCompletion` returns `{ occurrenceKey, nextDueDate,
+  shouldCreateNext, duplicate }`.
+- `shouldCreateNext` is false when the next occurrence's key is already in
+  `spawnedOccurrenceKeys` (every task's `recurrenceSourceKey`), so a retried
+  completion creates exactly one next occurrence.
+- The plan is deterministic: the same input always yields the same next date.

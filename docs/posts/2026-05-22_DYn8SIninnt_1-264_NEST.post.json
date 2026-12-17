@@ -1,0 +1,36 @@
+{
+    "id": "rl-032",
+    "title": "Pertemuan industri menjadi ruang untuk melihat arah perkembangan equipment fitness.",
+    "campaignName": "nodes_campaign",
+    "scheduledDate": "2026-12-10",
+    "scheduledTime": "08:00",
+    "platforms": [
+        "instagram",
+        "threads"
+    ],
+    "format": "video",
+    "media": [
+        {
+            "name": "2026-05-22_DYn8SIninnt_1-264_NEST.mp4",
+            "type": "video/mp4",
+            "size": 16373313,
+            "libraryRootId": "a393f96aa0",
+            "libraryPath": "2026-05-22_DYn8SIninnt_1-264_NEST.mp4"
+        }
+    ],
+    "baseCaption": "Pertemuan industri menjadi ruang untuk melihat arah perkembangan equipment fitness.\n\nDi Xiamen Exhibition, Realleader hadir untuk memperkenalkan produk sekaligus bertukar wawasan dengan para pelaku industri. Interaksi seperti ini membantu membuka perspektif baru tentang kebutuhan fasilitas fitness profesional.\n\nIngin mengenal lini produk Realleader untuk bisnis gym Anda? Hubungi Realleader Indonesia untuk informasi lebih lanjut.\n\nRealleader Indonesia\nbuilttoperform\nd'Arcici Plaza GF.11, Jl. Letjen Suprapto No.62, Cempaka Putih Barat, Kec. Cempaka Putih, Jakarta Pusat, DKI Jakarta 10520",
+    "baseHashtags": [
+        "#AlatFitness",
+        "#AlatGym",
+        "#GymEquipment",
+        "#GymBusiness",
+        "#Realleader"
+    ],
+    "platformOverrides": {
+        "threads": {
+            "caption": "Pertemuan industri menjadi ruang untuk melihat arah perkembangan equipment fitness.\n\nDi Xiamen Exhibition, Realleader hadir untuk memperkenalkan produk sekaligus bertukar wawasan dengan para pelaku industri. Interaksi seperti ini membantu membuka perspektif baru tentang kebutuhan fasilitas fitness profesional.\n\nIngin mengenal lini produk Realleader untuk bisnis gym Anda? Hubungi Realleader Indonesia untuk informasi lebih lanjut.",
+            "hashtags": []
+        }
+    },
+    "status": "scheduled"
+}

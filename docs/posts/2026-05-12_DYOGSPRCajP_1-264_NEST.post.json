@@ -1,0 +1,35 @@
+{
+    "id": "rl-024",
+    "title": "Kualitas equipment terlihat dari detail yang bekerja setiap hari.",
+    "campaignName": "nodes_campaign",
+    "scheduledDate": "2026-12-02",
+    "scheduledTime": "08:00",
+    "platforms": [
+        "instagram",
+        "threads"
+    ],
+    "format": "video",
+    "media": [
+        {
+            "name": "2026-05-12_DYOGSPRCajP_1-264_NEST.mp4",
+            "type": "video/mp4",
+            "size": 23066306,
+            "folderDate": "2026-11-05"
+        }
+    ],
+    "baseCaption": "Kualitas equipment terlihat dari detail yang bekerja setiap hari.\n\nStabilitas konstruksi, material, dan ketelitian proses produksi berperan dalam mendukung penggunaan peralatan gym secara berkelanjutan. Bagi pemilik usaha, memperhatikan kualitas sejak awal membantu membuat keputusan investasi yang lebih terukur.\n\nSedang memilih supplier alat fitness untuk gym Anda? Hubungi Realleader Indonesia untuk berdiskusi tentang kebutuhan equipment.\n\nRealleader Indonesia\nbuilttoperform\nd'Arcici Plaza GF.11, Jl. Letjen Suprapto No.62, Cempaka Putih Barat, Kec. Cempaka Putih, Jakarta Pusat, DKI Jakarta 10520",
+    "baseHashtags": [
+        "#PeralatanGym",
+        "#AlatFitness",
+        "#GymEquipment",
+        "#CommercialGym",
+        "#Realleader"
+    ],
+    "platformOverrides": {
+        "threads": {
+            "caption": "Kualitas equipment terlihat dari detail yang bekerja setiap hari.\n\nStabilitas konstruksi, material, dan ketelitian proses produksi berperan dalam mendukung penggunaan peralatan gym secara berkelanjutan. Bagi pemilik usaha, memperhatikan kualitas sejak awal membantu membuat keputusan investasi yang lebih terukur.\n\nSedang memilih supplier alat fitness untuk gym Anda? Hubungi Realleader Indonesia untuk berdiskusi tentang kebutuhan equipment.",
+            "hashtags": []
+        }
+    },
+    "status": "scheduled"
+}
